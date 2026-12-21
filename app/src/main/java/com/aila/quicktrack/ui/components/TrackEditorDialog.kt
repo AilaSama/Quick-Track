@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -24,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,14 +39,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.aila.quicktrack.R
 import com.aila.quicktrack.model.TrackColorPreset
-import com.aila.quicktrack.model.resolvePalette
+import com.aila.quicktrack.ui.i18n.LocalAppStrings
+import com.aila.quicktrack.ui.theme.LocalIsDarkTheme
 
 @Composable
 fun TrackEditorDialog(
@@ -54,7 +59,17 @@ fun TrackEditorDialog(
     var name by remember(initialName) { mutableStateOf(initialName) }
     var selectedColorKey by remember(initialColorKey) { mutableStateOf(initialColorKey) }
     val colorScheme = MaterialTheme.colorScheme
+    val darkTheme = LocalIsDarkTheme.current
+    val strings = LocalAppStrings.current
     val trimmedName = name.trim()
+
+    val colorListState = rememberLazyListState()
+    LaunchedEffect(initialColorKey) {
+        val index = TrackColorPreset.entries.indexOfFirst { it.key == initialColorKey }
+        if (index > 0) {
+            colorListState.scrollToItem(index)
+        }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -69,10 +84,11 @@ fun TrackEditorDialog(
                     .padding(horizontal = 24.dp, vertical = 22.dp)
             ) {
                 Text(
-                    text = stringResource(
-                        if (isEditing) R.string.dialog_edit_track_title
-                        else R.string.dialog_name_track_title
-                    ),
+                    text = if (isEditing) {
+                        strings.dialogEditTrackTitle
+                    } else {
+                        strings.dialogNameTrackTitle
+                    },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Medium,
                     color = colorScheme.onSurface
@@ -87,7 +103,7 @@ fun TrackEditorDialog(
                     singleLine = true,
                     placeholder = {
                         Text(
-                            text = stringResource(R.string.dialog_track_name_placeholder),
+                            text = strings.dialogTrackNamePlaceholder,
                             style = MaterialTheme.typography.bodyMedium
                         )
                     },
@@ -104,13 +120,18 @@ fun TrackEditorDialog(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                Row(
+                LazyRow(
+                    state = colorListState,
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TrackColorPreset.entries.forEach { preset ->
-                        val palette = preset.resolvePalette(colorScheme)
+                    items(
+                        items = TrackColorPreset.entries,
+                        key = { it.key }
+                    ) { preset ->
+                        val palette = preset.resolvePalette(colorScheme, darkTheme)
                         val isSelected = selectedColorKey == preset.key
                         ColorDot(
                             color = palette.swatch,
@@ -129,7 +150,7 @@ fun TrackEditorDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text(text = stringResource(R.string.action_cancel))
+                        Text(text = strings.actionCancel)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     TextButton(
@@ -141,7 +162,7 @@ fun TrackEditorDialog(
                         enabled = trimmedName.isNotEmpty()
                     ) {
                         Text(
-                            text = stringResource(R.string.action_done),
+                            text = strings.actionDone,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -158,10 +179,10 @@ private fun ColorDot(
     ringColor: Color,
     onClick: () -> Unit
 ) {
-    val checkTint = if (color.luminance() > 0.5f) Color(0xFF1D1B20) else Color.White
+    val checkTint = if (color.luminance() > 0.45f) Color(0xFF1D1B20) else Color.White
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(38.dp)
             .clip(CircleShape)
             .then(
                 if (isSelected) {
@@ -180,7 +201,7 @@ private fun ColorDot(
             Icon(
                 painter = painterResource(R.drawable.ic_check),
                 contentDescription = null,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(18.dp),
                 tint = checkTint
             )
         }

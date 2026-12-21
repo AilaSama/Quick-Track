@@ -22,109 +22,6 @@ data class TrackItem(
     val records: List<TrackRecord> = emptyList()
 )
 
-enum class TrackColorPreset(
-    val key: String,
-    val swatchHex: Long,
-    val cardBgHex: Long,
-    val barPrimaryHex: Long,
-    val barSecondaryHex: Long,
-    val titleHex: Long,
-    val subtitleHex: Long,
-    val trackLineHex: Long,
-    val buttonBgHex: Long,
-    val buttonTextHex: Long
-) {
-    MONET(
-        key = "MONET",
-        swatchHex = 0xFF6750A4,
-        cardBgHex = 0xFFEADDFF,
-        barPrimaryHex = 0xFF6750A4,
-        barSecondaryHex = 0xFF9A82DB,
-        titleHex = 0xFF21005D,
-        subtitleHex = 0xFF4F378B,
-        trackLineHex = 0xFF79747E,
-        buttonBgHex = 0xFF6750A4,
-        buttonTextHex = 0xFFFFFFFF
-    ),
-    AMBER(
-        key = "AMBER",
-        swatchHex = 0xFFFFB300,
-        cardBgHex = 0xFFFFE082,
-        barPrimaryHex = 0xFFFFA000,
-        barSecondaryHex = 0xFFFFCA28,
-        titleHex = 0xFF3E2723,
-        subtitleHex = 0xFF6D4C41,
-        trackLineHex = 0xFF757575,
-        buttonBgHex = 0xFFE65100,
-        buttonTextHex = 0xFFFFFFFF
-    ),
-    CORAL(
-        key = "CORAL",
-        swatchHex = 0xFFEF5350,
-        cardBgHex = 0xFFFFCDD2,
-        barPrimaryHex = 0xFFE53935,
-        barSecondaryHex = 0xFFEF9A9A,
-        titleHex = 0xFF4A1515,
-        subtitleHex = 0xFF7B3B3B,
-        trackLineHex = 0xFF787070,
-        buttonBgHex = 0xFFC62828,
-        buttonTextHex = 0xFFFFFFFF
-    ),
-    MINT(
-        key = "MINT",
-        swatchHex = 0xFF43A047,
-        cardBgHex = 0xFFC8E6C9,
-        barPrimaryHex = 0xFF2E7D32,
-        barSecondaryHex = 0xFF81C784,
-        titleHex = 0xFF1B3A1D,
-        subtitleHex = 0xFF456447,
-        trackLineHex = 0xFF707870,
-        buttonBgHex = 0xFF2E7D32,
-        buttonTextHex = 0xFFFFFFFF
-    ),
-    SKY(
-        key = "SKY",
-        swatchHex = 0xFF1E88E5,
-        cardBgHex = 0xFFBBDEFB,
-        barPrimaryHex = 0xFF1565C0,
-        barSecondaryHex = 0xFF64B5F6,
-        titleHex = 0xFF0D2B4E,
-        subtitleHex = 0xFF3B5A7A,
-        trackLineHex = 0xFF6D7680,
-        buttonBgHex = 0xFF1565C0,
-        buttonTextHex = 0xFFFFFFFF
-    ),
-    LAVENDER(
-        key = "LAVENDER",
-        swatchHex = 0xFF8E24AA,
-        cardBgHex = 0xFFE1BEE7,
-        barPrimaryHex = 0xFF7B1FA2,
-        barSecondaryHex = 0xFFBA68C8,
-        titleHex = 0xFF380C4A,
-        subtitleHex = 0xFF643B73,
-        trackLineHex = 0xFF78707C,
-        buttonBgHex = 0xFF6A1B9A,
-        buttonTextHex = 0xFFFFFFFF
-    ),
-    TEAL(
-        key = "TEAL",
-        swatchHex = 0xFF00897B,
-        cardBgHex = 0xFFB2DFDB,
-        barPrimaryHex = 0xFF00695C,
-        barSecondaryHex = 0xFF4DB6AC,
-        titleHex = 0xFF0A332E,
-        subtitleHex = 0xFF38605B,
-        trackLineHex = 0xFF6E7A78,
-        buttonBgHex = 0xFF00695C,
-        buttonTextHex = 0xFFFFFFFF
-    );
-
-    companion object {
-        fun fromKey(key: String): TrackColorPreset =
-            entries.firstOrNull { it.key == key } ?: MONET
-    }
-}
-
 data class TrackPalette(
     val swatch: Color,
     val cardBackground: Color,
@@ -138,34 +35,350 @@ data class TrackPalette(
     val buttonContent: Color
 )
 
-fun TrackColorPreset.resolvePalette(colorScheme: ColorScheme): TrackPalette {
-    if (this == TrackColorPreset.MONET) {
-        return TrackPalette(
-            swatch = colorScheme.primary,
-            cardBackground = colorScheme.primaryContainer,
-            barPrimary = colorScheme.primary,
-            barSecondary = colorScheme.primary.copy(alpha = 0.45f),
-            title = colorScheme.onPrimaryContainer,
-            subtitle = colorScheme.onPrimaryContainer.copy(alpha = 0.70f),
-            dateLabel = colorScheme.onPrimaryContainer.copy(alpha = 0.58f),
-            trackLine = colorScheme.onPrimaryContainer.copy(alpha = 0.36f),
-            buttonContainer = colorScheme.primary,
-            buttonContent = colorScheme.onPrimary
+private fun lightCardPalette(
+    swatch: Long,
+    cardBg: Long,
+    barPrimary: Long,
+    barSecondary: Long,
+    title: Long,
+    subtitle: Long,
+    trackLine: Long,
+    buttonBg: Long,
+    buttonText: Long = 0xFFFFFFFF
+): TrackPalette = TrackPalette(
+    swatch = Color(swatch),
+    cardBackground = Color(cardBg),
+    barPrimary = Color(barPrimary),
+    barSecondary = Color(barSecondary),
+    title = Color(title),
+    subtitle = Color(subtitle).copy(alpha = 0.80f),
+    dateLabel = Color(0xFF616161),
+    trackLine = Color(trackLine),
+    buttonContainer = Color(buttonBg),
+    buttonContent = Color(buttonText)
+)
+
+private fun darkCardPalette(
+    swatch: Long,
+    cardBg: Long,
+    barPrimary: Long,
+    title: Long,
+    buttonBg: Long,
+    buttonText: Long
+): TrackPalette = TrackPalette(
+    swatch = Color(swatch),
+    cardBackground = Color(cardBg),
+    barPrimary = Color(barPrimary),
+    barSecondary = Color(barPrimary).copy(alpha = 0.42f),
+    title = Color(title),
+    subtitle = Color(title).copy(alpha = 0.68f),
+    dateLabel = Color(title).copy(alpha = 0.62f),
+    trackLine = Color(title).copy(alpha = 0.24f),
+    buttonContainer = Color(buttonBg),
+    buttonContent = Color(buttonText)
+)
+
+enum class TrackColorPreset(
+    val key: String,
+    private val lightPalette: TrackPalette,
+    private val darkPalette: TrackPalette
+) {
+    MONET(
+        key = "MONET",
+        lightPalette = lightCardPalette(
+            swatch = 0xFF6750A4,
+            cardBg = 0xFFEADDFF,
+            barPrimary = 0xFF6750A4,
+            barSecondary = 0xFF9A82DB,
+            title = 0xFF21005D,
+            subtitle = 0xFF4F378B,
+            trackLine = 0xFF79747E,
+            buttonBg = 0xFF6750A4
+        ),
+        darkPalette = darkCardPalette(
+            swatch = 0xFFD0BCFF,
+            cardBg = 0xFF2C2342,
+            barPrimary = 0xFFD0BCFF,
+            title = 0xFFEADDFF,
+            buttonBg = 0xFFD0BCFF,
+            buttonText = 0xFF381E72
         )
+    ),
+    AMBER(
+        key = "AMBER",
+        lightPalette = lightCardPalette(
+            swatch = 0xFFFFB300,
+            cardBg = 0xFFFFE599,
+            barPrimary = 0xFFFFA000,
+            barSecondary = 0xFFFFCA28,
+            title = 0xFF3E2723,
+            subtitle = 0xFF6D4C41,
+            trackLine = 0xFF787066,
+            buttonBg = 0xFFBF6900
+        ),
+        darkPalette = darkCardPalette(
+            swatch = 0xFFFFCA28,
+            cardBg = 0xFF332914,
+            barPrimary = 0xFFFFCA28,
+            title = 0xFFFCE8B2,
+            buttonBg = 0xFFE5B23A,
+            buttonText = 0xFF2B1F00
+        )
+    ),
+    PEACH(
+        key = "PEACH",
+        lightPalette = lightCardPalette(
+            swatch = 0xFFFB8C00,
+            cardBg = 0xFFFFE0B2,
+            barPrimary = 0xFFEF6C00,
+            barSecondary = 0xFFFFB74D,
+            title = 0xFF4A2500,
+            subtitle = 0xFF7A491E,
+            trackLine = 0xFF7C7066,
+            buttonBg = 0xFFD85A00
+        ),
+        darkPalette = darkCardPalette(
+            swatch = 0xFFFFB74D,
+            cardBg = 0xFF362315,
+            barPrimary = 0xFFFFB057,
+            title = 0xFFFFE0C2,
+            buttonBg = 0xFFE89B4F,
+            buttonText = 0xFF301800
+        )
+    ),
+    CORAL(
+        key = "CORAL",
+        lightPalette = lightCardPalette(
+            swatch = 0xFFEF5350,
+            cardBg = 0xFFFFCDD2,
+            barPrimary = 0xFFE53935,
+            barSecondary = 0xFFEF9A9A,
+            title = 0xFF4A1515,
+            subtitle = 0xFF7B3B3B,
+            trackLine = 0xFF787070,
+            buttonBg = 0xFFC62828
+        ),
+        darkPalette = darkCardPalette(
+            swatch = 0xFFFF8A80,
+            cardBg = 0xFF381C1E,
+            barPrimary = 0xFFFF8A80,
+            title = 0xFFFFDAD6,
+            buttonBg = 0xFFE57373,
+            buttonText = 0xFF3B090C
+        )
+    ),
+    ROSE(
+        key = "ROSE",
+        lightPalette = lightCardPalette(
+            swatch = 0xFFEC407A,
+            cardBg = 0xFFF8BBD0,
+            barPrimary = 0xFFD81B60,
+            barSecondary = 0xFFF48FB1,
+            title = 0xFF4A0E24,
+            subtitle = 0xFF7B3850,
+            trackLine = 0xFF7A6E73,
+            buttonBg = 0xFFC2185B
+        ),
+        darkPalette = darkCardPalette(
+            swatch = 0xFFF48FB1,
+            cardBg = 0xFF361A27,
+            barPrimary = 0xFFF48FB1,
+            title = 0xFFFFD8E6,
+            buttonBg = 0xFFDF7A9E,
+            buttonText = 0xFF3A081E
+        )
+    ),
+    MINT(
+        key = "MINT",
+        lightPalette = lightCardPalette(
+            swatch = 0xFF43A047,
+            cardBg = 0xFFC8E6C9,
+            barPrimary = 0xFF2E7D32,
+            barSecondary = 0xFF81C784,
+            title = 0xFF1B3A1D,
+            subtitle = 0xFF456447,
+            trackLine = 0xFF707870,
+            buttonBg = 0xFF2E7D32
+        ),
+        darkPalette = darkCardPalette(
+            swatch = 0xFF81C784,
+            cardBg = 0xFF19301D,
+            barPrimary = 0xFF81C784,
+            title = 0xFFD2F0D4,
+            buttonBg = 0xFF6FB573,
+            buttonText = 0xFF0A290E
+        )
+    ),
+    SAGE(
+        key = "SAGE",
+        lightPalette = lightCardPalette(
+            swatch = 0xFF7CB342,
+            cardBg = 0xFFDCEDC8,
+            barPrimary = 0xFF558B2F,
+            barSecondary = 0xFFAED581,
+            title = 0xFF263814,
+            subtitle = 0xFF52663D,
+            trackLine = 0xFF727A6B,
+            buttonBg = 0xFF558B2F
+        ),
+        darkPalette = darkCardPalette(
+            swatch = 0xFFAED581,
+            cardBg = 0xFF222E17,
+            barPrimary = 0xFFAED581,
+            title = 0xFFE1F2CC,
+            buttonBg = 0xFF9AC06E,
+            buttonText = 0xFF1A2909
+        )
+    ),
+    TEAL(
+        key = "TEAL",
+        lightPalette = lightCardPalette(
+            swatch = 0xFF00897B,
+            cardBg = 0xFFB2DFDB,
+            barPrimary = 0xFF00695C,
+            barSecondary = 0xFF4DB6AC,
+            title = 0xFF0A332E,
+            subtitle = 0xFF38605B,
+            trackLine = 0xFF6E7A78,
+            buttonBg = 0xFF00695C
+        ),
+        darkPalette = darkCardPalette(
+            swatch = 0xFF4DB6AC,
+            cardBg = 0xFF132E2B,
+            barPrimary = 0xFF4DB6AC,
+            title = 0xFFC5ECE8,
+            buttonBg = 0xFF45A89F,
+            buttonText = 0xFF042623
+        )
+    ),
+    CYAN(
+        key = "CYAN",
+        lightPalette = lightCardPalette(
+            swatch = 0xFF00ACC1,
+            cardBg = 0xFFB2EBF2,
+            barPrimary = 0xFF00838F,
+            barSecondary = 0xFF4DD0E1,
+            title = 0xFF093238,
+            subtitle = 0xFF365E64,
+            trackLine = 0xFF6C7A7C,
+            buttonBg = 0xFF00838F
+        ),
+        darkPalette = darkCardPalette(
+            swatch = 0xFF4DD0E1,
+            cardBg = 0xFF132C33,
+            barPrimary = 0xFF4DD0E1,
+            title = 0xFFC6EFF5,
+            buttonBg = 0xFF46BCD0,
+            buttonText = 0xFF042429
+        )
+    ),
+    SKY(
+        key = "SKY",
+        lightPalette = lightCardPalette(
+            swatch = 0xFF1E88E5,
+            cardBg = 0xFFBBDEFB,
+            barPrimary = 0xFF1565C0,
+            barSecondary = 0xFF64B5F6,
+            title = 0xFF0D2B4E,
+            subtitle = 0xFF3B5A7A,
+            trackLine = 0xFF6D7680,
+            buttonBg = 0xFF1565C0
+        ),
+        darkPalette = darkCardPalette(
+            swatch = 0xFF64B5F6,
+            cardBg = 0xFF16283D,
+            barPrimary = 0xFF64B5F6,
+            title = 0xFFCFE6FC,
+            buttonBg = 0xFF5CA6E6,
+            buttonText = 0xFF061E36
+        )
+    ),
+    INDIGO(
+        key = "INDIGO",
+        lightPalette = lightCardPalette(
+            swatch = 0xFF5C6BC0,
+            cardBg = 0xFFC5CAE9,
+            barPrimary = 0xFF3949AB,
+            barSecondary = 0xFF7986CB,
+            title = 0xFF181F4A,
+            subtitle = 0xFF434B78,
+            trackLine = 0xFF6F7382,
+            buttonBg = 0xFF3949AB
+        ),
+        darkPalette = darkCardPalette(
+            swatch = 0xFF9FA8DA,
+            cardBg = 0xFF1E223B,
+            barPrimary = 0xFF9FA8DA,
+            title = 0xFFDCE0F7,
+            buttonBg = 0xFF8C97CE,
+            buttonText = 0xFF111638
+        )
+    ),
+    LAVENDER(
+        key = "LAVENDER",
+        lightPalette = lightCardPalette(
+            swatch = 0xFF8E24AA,
+            cardBg = 0xFFE1BEE7,
+            barPrimary = 0xFF7B1FA2,
+            barSecondary = 0xFFBA68C8,
+            title = 0xFF380C4A,
+            subtitle = 0xFF643B73,
+            trackLine = 0xFF78707C,
+            buttonBg = 0xFF6A1B9A
+        ),
+        darkPalette = darkCardPalette(
+            swatch = 0xFFCE93D8,
+            cardBg = 0xFF2E1C36,
+            barPrimary = 0xFFCE93D8,
+            title = 0xFFF0D9F5,
+            buttonBg = 0xFFBA7EC4,
+            buttonText = 0xFF2B0A33
+        )
+    ),
+    SLATE(
+        key = "SLATE",
+        lightPalette = lightCardPalette(
+            swatch = 0xFF607D8B,
+            cardBg = 0xFFCFD8DC,
+            barPrimary = 0xFF455A64,
+            barSecondary = 0xFF90A4AE,
+            title = 0xFF1E2A30,
+            subtitle = 0xFF4B5B63,
+            trackLine = 0xFF727C80,
+            buttonBg = 0xFF455A64
+        ),
+        darkPalette = darkCardPalette(
+            swatch = 0xFF90A4AE,
+            cardBg = 0xFF222A2F,
+            barPrimary = 0xFF90A4AE,
+            title = 0xFFDCE4E8,
+            buttonBg = 0xFF8498A3,
+            buttonText = 0xFF131D22
+        )
+    );
+
+    fun resolvePalette(colorScheme: ColorScheme, darkTheme: Boolean): TrackPalette {
+        if (this == MONET) {
+            return TrackPalette(
+                swatch = colorScheme.primary,
+                cardBackground = colorScheme.primaryContainer,
+                barPrimary = colorScheme.primary,
+                barSecondary = colorScheme.primary.copy(alpha = if (darkTheme) 0.42f else 0.45f),
+                title = colorScheme.onPrimaryContainer,
+                subtitle = colorScheme.onPrimaryContainer.copy(alpha = 0.70f),
+                dateLabel = colorScheme.onPrimaryContainer.copy(alpha = 0.60f),
+                trackLine = colorScheme.onPrimaryContainer.copy(alpha = if (darkTheme) 0.26f else 0.36f),
+                buttonContainer = colorScheme.primary,
+                buttonContent = colorScheme.onPrimary
+            )
+        }
+        return if (darkTheme) darkPalette else lightPalette
     }
 
-    return TrackPalette(
-        swatch = Color(swatchHex),
-        cardBackground = Color(cardBgHex),
-        barPrimary = Color(barPrimaryHex),
-        barSecondary = Color(barSecondaryHex),
-        title = Color(titleHex),
-        subtitle = Color(subtitleHex).copy(alpha = 0.80f),
-        dateLabel = Color(0xFF616161),
-        trackLine = Color(trackLineHex),
-        buttonContainer = Color(buttonBgHex),
-        buttonContent = Color(buttonTextHex)
-    )
+    companion object {
+        fun fromKey(key: String): TrackColorPreset =
+            entries.firstOrNull { it.key == key } ?: MONET
+    }
 }
 
 data class TrackAnalysis(

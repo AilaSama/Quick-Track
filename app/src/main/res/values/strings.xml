@@ -6,4 +6,19 @@
     <string name="menu_setting">Setting</string>
     <string name="menu_info">Info</string>
     <string name="hello_world">HelloWorld</string>
+
+    <string name="create_first_track">新建一个轨道</string>
+    <string name="create_track_fab">新建轨道</string>
+    <string name="dialog_name_track_title">命名此轨道</string>
+    <string name="dialog_edit_track_title">编辑此轨道</string>
+    <string name="dialog_track_name_placeholder">例如：洗澡、买奶茶、洗床单</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_done">完成</string>
+    <string name="action_respond">响应</string>
+    <string name="action_edit">编辑轨道</string>
+    <string name="action_undo_last">撤销上次响应</string>
+    <string name="action_delete">删除轨道</string>
+    <string name="last_response_never">（尚未响应）</string>
+    <string name="last_response_today">（上次响应是在今天）</string>
+    <string name="last_response_days_ago">（上次响应是在%1$d天前）</string>
 </resources>

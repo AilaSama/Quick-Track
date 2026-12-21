@@ -1,6 +1,7 @@
 package com.aila.quicktrack.ui.i18n
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.aila.quicktrack.data.AppColorScheme
 import com.aila.quicktrack.data.AppLanguage
 
 data class AppStrings(
@@ -18,19 +19,29 @@ data class AppStrings(
     val dialogEditTrackTitle: String,
     val dialogTrackNamePlaceholder: String,
     val actionCancel: String,
+    val actionConfirm: String,
     val actionDone: String,
     val actionRespond: String,
     val actionEdit: String,
     val actionUndoLast: String,
+    val actionRedoUndone: String,
     val actionDelete: String,
+    val actionUndo: String,
+    val deleteTrackConfirmMessage: String,
+    val trackDeletedSnackbar: (String) -> String,
+    val exportConfirmMessage: String,
     val lastResponseNever: String,
     val lastResponseToday: String,
     val lastResponseDaysAgo: (Long) -> String,
     val settingsThemeTitle: String,
+    val settingsColorSchemeTitle: String,
+    val dialogChooseColorSchemeTitle: String,
     val settingsLanguageTitle: String,
+    val settingsAnimationSpeedTitle: String,
     val themeSystem: String,
     val themeLight: String,
     val themeDark: String,
+    val colorSchemeName: (AppColorScheme) -> String,
     val languageChinese: String,
     val languageEnglish: String,
     val importPickerHint: String,
@@ -52,8 +63,8 @@ private val ChineseStrings = AppStrings(
     closeDesc = "关闭",
     backDesc = "返回",
     menuSetting = "设置",
-    menuExport = "导出",
-    menuImport = "导入",
+    menuExport = "导出轨道数据",
+    menuImport = "导入轨道数据",
     menuAbout = "关于",
     createFirstTrack = "新建一个轨道",
     createTrackFab = "新建轨道",
@@ -61,19 +72,40 @@ private val ChineseStrings = AppStrings(
     dialogEditTrackTitle = "编辑此轨道",
     dialogTrackNamePlaceholder = "例如：洗澡、买奶茶、洗床单",
     actionCancel = "取消",
+    actionConfirm = "确认",
     actionDone = "完成",
     actionRespond = "响应",
     actionEdit = "编辑轨道",
     actionUndoLast = "撤销上次响应",
+    actionRedoUndone = "恢复撤销的响应",
     actionDelete = "删除轨道",
+    actionUndo = "撤销",
+    deleteTrackConfirmMessage = "此操作将删除该轨道，是否继续？",
+    trackDeletedSnackbar = { name -> "已删除“$name”" },
+    exportConfirmMessage = "这将创建一个.csv文件到下载文件夹内，是否继续？",
     lastResponseNever = "（尚未响应）",
     lastResponseToday = "（上次响应是在今天）",
     lastResponseDaysAgo = { days -> "（上次响应是在${days}天前）" },
     settingsThemeTitle = "主题",
+    settingsColorSchemeTitle = "配色",
+    dialogChooseColorSchemeTitle = "选择配色",
     settingsLanguageTitle = "语言",
+    settingsAnimationSpeedTitle = "动画速率",
     themeSystem = "跟随系统",
     themeLight = "浅色",
     themeDark = "深色",
+    colorSchemeName = { scheme ->
+        when (scheme) {
+            AppColorScheme.DEVICE_DYNAMIC -> "设备默认"
+            AppColorScheme.VIOLET -> "紫藤"
+            AppColorScheme.OCEAN -> "海洋"
+            AppColorScheme.FOREST -> "森林"
+            AppColorScheme.SUNSET -> "琥珀"
+            AppColorScheme.SAKURA -> "樱粉"
+            AppColorScheme.TEAL -> "青岚"
+            AppColorScheme.TERRACOTTA -> "陶土"
+        }
+    },
     languageChinese = "中文",
     languageEnglish = "English",
     importPickerHint = "选择受Quick Track支持的.csv文件",
@@ -95,8 +127,8 @@ private val EnglishStrings = AppStrings(
     closeDesc = "Close",
     backDesc = "Back",
     menuSetting = "Setting",
-    menuExport = "Export",
-    menuImport = "Import",
+    menuExport = "Export track data",
+    menuImport = "Import track data",
     menuAbout = "About",
     createFirstTrack = "Create a track",
     createTrackFab = "New track",
@@ -104,21 +136,42 @@ private val EnglishStrings = AppStrings(
     dialogEditTrackTitle = "Edit track",
     dialogTrackNamePlaceholder = "e.g. Shower, Milk tea, Laundry",
     actionCancel = "Cancel",
+    actionConfirm = "Confirm",
     actionDone = "Done",
     actionRespond = "Respond",
     actionEdit = "Edit track",
     actionUndoLast = "Undo last response",
+    actionRedoUndone = "Restore undone response",
     actionDelete = "Delete track",
+    actionUndo = "Undo",
+    deleteTrackConfirmMessage = "This will delete the track. Continue?",
+    trackDeletedSnackbar = { name -> "Deleted \"$name\"" },
+    exportConfirmMessage = "This will create a .csv file in the Downloads folder. Continue?",
     lastResponseNever = "(No responses yet)",
     lastResponseToday = "(Last responded today)",
     lastResponseDaysAgo = { days ->
         if (days == 1L) "(Last responded 1 day ago)" else "(Last responded $days days ago)"
     },
     settingsThemeTitle = "Theme",
+    settingsColorSchemeTitle = "Color palette",
+    dialogChooseColorSchemeTitle = "Choose color palette",
     settingsLanguageTitle = "Language",
+    settingsAnimationSpeedTitle = "Animation speed",
     themeSystem = "Follow system",
     themeLight = "Light",
     themeDark = "Dark",
+    colorSchemeName = { scheme ->
+        when (scheme) {
+            AppColorScheme.DEVICE_DYNAMIC -> "Device"
+            AppColorScheme.VIOLET -> "Violet"
+            AppColorScheme.OCEAN -> "Ocean"
+            AppColorScheme.FOREST -> "Forest"
+            AppColorScheme.SUNSET -> "Amber"
+            AppColorScheme.SAKURA -> "Sakura"
+            AppColorScheme.TEAL -> "Teal"
+            AppColorScheme.TERRACOTTA -> "Terracotta"
+        }
+    },
     languageChinese = "中文",
     languageEnglish = "English",
     importPickerHint = "Select a .csv file supported by Quick Track",

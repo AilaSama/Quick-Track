@@ -59,7 +59,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -73,12 +72,14 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.aila.quicktrack.R
+import com.aila.quicktrack.data.AnimationSpeedConfig
 import com.aila.quicktrack.model.TrackAnalysis
 import com.aila.quicktrack.model.TrackAnalyzer
 import com.aila.quicktrack.model.TrackColorPreset
 import com.aila.quicktrack.model.TrackItem
 import com.aila.quicktrack.model.TrackPalette
 import com.aila.quicktrack.ui.i18n.LocalAppStrings
+import com.aila.quicktrack.ui.theme.LocalAnimationSpeed
 import com.aila.quicktrack.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,14 +90,17 @@ import kotlin.math.roundToInt
 fun TrackCard(
     track: TrackItem,
     today: LocalDate,
+    canRedoUndone: Boolean,
     onRespond: () -> Unit,
     onEdit: () -> Unit,
     onUndoLast: () -> Unit,
+    onRedoUndone: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val darkTheme = LocalIsDarkTheme.current
+    val animSpeed = LocalAnimationSpeed.current
     val strings = LocalAppStrings.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -167,7 +171,8 @@ fun TrackCard(
                 TrackTimeline(
                     track = track,
                     analysis = analysis,
-                    palette = palette
+                    palette = palette,
+                    animSpeed = animSpeed
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -222,14 +227,17 @@ fun TrackCard(
                         targetValue = 1f,
                         animationSpec = spring(
                             dampingRatio = 0.78f,
-                            stiffness = Spring.StiffnessMedium
+                            stiffness = AnimationSpeedConfig.scaledStiffness(
+                                Spring.StiffnessMedium,
+                                animSpeed
+                            )
                         )
                     )
                 }
 
                 Surface(
                     modifier = Modifier
-                        .widthIn(min = 168.dp)
+                        .widthIn(min = 176.dp)
                         .graphicsLayer {
                             val scale = lerp(0.86f, 1f, popupProgress.value)
                             scaleX = scale
@@ -265,6 +273,17 @@ fun TrackCard(
                                 onClick = {
                                     menuExpanded = false
                                     onUndoLast()
+                                }
+                            )
+                        }
+                        if (canRedoUndone) {
+                            TrackContextMenuItem(
+                                iconRes = R.drawable.ic_redo,
+                                label = strings.actionRedoUndone,
+                                tint = colorScheme.primary,
+                                onClick = {
+                                    menuExpanded = false
+                                    onRedoUndone()
                                 }
                             )
                         }
@@ -357,7 +376,8 @@ private const val SLOT_SPACING_FRACTION = 0.23f
 private fun TrackTimeline(
     track: TrackItem,
     analysis: TrackAnalysis,
-    palette: TrackPalette
+    palette: TrackPalette,
+    animSpeed: Float
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -385,6 +405,7 @@ private fun TrackTimeline(
 
     LaunchedEffect(historyCount, track.records.lastOrNull()?.id) {
         val added = historyCount > prevRecordCount
+        val removed = historyCount < prevRecordCount
         val previousFuture = prevFirstUpcoming
         prevRecordCount = historyCount
         prevFirstUpcoming = analysis.upcomingEpochDays.firstOrNull()
@@ -393,7 +414,10 @@ private fun TrackTimeline(
             launch {
                 scrollSlots.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                    animationSpec = tween(
+                        durationMillis = AnimationSpeedConfig.scaledDuration(280, animSpeed),
+                        easing = FastOutSlowInEasing
+                    )
                 )
             }
             if (previousFuture != null) {
@@ -402,7 +426,10 @@ private fun TrackTimeline(
                     vanishingFutureAlpha.snapTo(1f)
                     vanishingFutureAlpha.animateTo(
                         targetValue = 0f,
-                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                        animationSpec = tween(
+                            durationMillis = AnimationSpeedConfig.scaledDuration(220, animSpeed),
+                            easing = FastOutSlowInEasing
+                        )
                     )
                     vanishingUpcomingDay = null
                 }
@@ -411,7 +438,10 @@ private fun TrackTimeline(
                 shiftAnim.snapTo(1f)
                 shiftAnim.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
+                    animationSpec = tween(
+                        durationMillis = AnimationSpeedConfig.scaledDuration(360, animSpeed),
+                        easing = FastOutSlowInEasing
+                    )
                 )
             }
             launch {
@@ -420,24 +450,43 @@ private fun TrackTimeline(
                     targetValue = 1f,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMediumLow
+                        stiffness = AnimationSpeedConfig.scaledStiffness(
+                            Spring.StiffnessMediumLow,
+                            animSpeed
+                        )
                     )
                 )
             }
             if (analysis.upcomingEpochDays.isNotEmpty()) {
                 launch {
                     futureReveal.snapTo(0f)
-                    delay(240L)
+                    delay(AnimationSpeedConfig.scaledDuration(240, animSpeed).toLong())
                     futureReveal.animateTo(
                         targetValue = 1f,
-                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                        animationSpec = tween(
+                            durationMillis = AnimationSpeedConfig.scaledDuration(260, animSpeed),
+                            easing = FastOutSlowInEasing
+                        )
                     )
                 }
+            }
+        } else if (removed) {
+            launch {
+                scrollSlots.animateTo(
+                    targetValue = 0f.coerceIn(minScrollSlots, maxScrollSlots),
+                    animationSpec = tween(
+                        durationMillis = AnimationSpeedConfig.scaledDuration(260, animSpeed),
+                        easing = FastOutSlowInEasing
+                    )
+                )
             }
         } else {
             val clamped = scrollSlots.value.coerceIn(minScrollSlots, maxScrollSlots)
             if (clamped != scrollSlots.value) {
-                scrollSlots.animateTo(clamped, tween(200))
+                scrollSlots.animateTo(
+                    clamped,
+                    tween(AnimationSpeedConfig.scaledDuration(200, animSpeed))
+                )
             }
         }
     }
@@ -459,6 +508,7 @@ private fun TrackTimeline(
         val currentMinScroll by rememberUpdatedState(minScrollSlots)
         val currentMaxScroll by rememberUpdatedState(maxScrollSlots)
         val currentSlotSpacing by rememberUpdatedState(slotSpacingPx)
+        val currentAnimSpeed by rememberUpdatedState(animSpeed)
 
         val draggableState = rememberDraggableState { deltaPx ->
             val next = scrollSlots.value + (deltaPx / currentSlotSpacing)
@@ -483,7 +533,10 @@ private fun TrackTimeline(
                                 targetValue = target,
                                 animationSpec = spring(
                                     dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMedium
+                                    stiffness = AnimationSpeedConfig.scaledStiffness(
+                                        Spring.StiffnessMedium,
+                                        currentAnimSpeed
+                                    )
                                 )
                             )
                         }

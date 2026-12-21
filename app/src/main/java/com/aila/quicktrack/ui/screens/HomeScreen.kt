@@ -37,8 +37,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -59,12 +64,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aila.quicktrack.R
+import com.aila.quicktrack.data.AnimationSpeedConfig
 import com.aila.quicktrack.model.TrackItem
+import com.aila.quicktrack.ui.components.ConfirmActionDialog
 import com.aila.quicktrack.ui.components.TrackCard
 import com.aila.quicktrack.ui.components.TrackEditorDialog
 import com.aila.quicktrack.ui.i18n.LocalAppStrings
+import com.aila.quicktrack.ui.theme.LocalAnimationSpeed
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -74,20 +83,27 @@ import java.time.LocalDate
 fun HomeScreen(
     tracks: List<TrackItem>,
     today: LocalDate,
+    undoneRecordTrackIds: Set<String>,
     onCreateTrack: (name: String, colorKey: String) -> Unit,
     onUpdateTrack: (trackId: String, name: String, colorKey: String) -> Unit,
     onRespondTrack: (trackId: String) -> Unit,
     onUndoLastResponse: (trackId: String) -> Unit,
+    onRedoUndoneResponse: (trackId: String) -> Unit,
     onDeleteTrack: (trackId: String) -> Unit,
+    onRestoreTrack: (track: TrackItem, index: Int) -> Unit,
     onMenuClick: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val strings = LocalAppStrings.current
+    val animSpeed = LocalAnimationSpeed.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingTrack by remember { mutableStateOf<TrackItem?>(null) }
+    var pendingDeleteTrack by remember { mutableStateOf<TrackItem?>(null) }
 
     // Track IDs that were present on initial load do not replay entrance animation;
-    // newly created or imported tracks animate in smoothly.
+    // newly created, imported, or restored tracks animate in smoothly.
     val knownTrackIds = remember { tracks.map { it.id }.toMutableSet() }
     var deletingTrackIds by remember { mutableStateOf(setOf<String>()) }
 
@@ -117,6 +133,18 @@ fun HomeScreen(
                 )
             )
         },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+            ) { data ->
+                ChromeStyleUndoBar(
+                    message = data.visuals.message,
+                    actionLabel = data.visuals.actionLabel,
+                    onAction = { data.performAction() }
+                )
+            }
+        },
         floatingActionButton = {
             AnimatedVisibility(
                 visible = tracks.isNotEmpty(),
@@ -124,13 +152,16 @@ fun HomeScreen(
                     initialScale = 0.78f,
                     animationSpec = spring(
                         dampingRatio = 0.72f,
-                        stiffness = Spring.StiffnessMedium
+                        stiffness = AnimationSpeedConfig.scaledStiffness(
+                            Spring.StiffnessMedium,
+                            animSpeed
+                        )
                     )
-                ) + fadeIn(tween(200)),
+                ) + fadeIn(tween(AnimationSpeedConfig.scaledDuration(200, animSpeed))),
                 exit = scaleOut(
                     targetScale = 0.78f,
-                    animationSpec = tween(180)
-                ) + fadeOut(tween(160))
+                    animationSpec = tween(AnimationSpeedConfig.scaledDuration(180, animSpeed))
+                ) + fadeOut(tween(AnimationSpeedConfig.scaledDuration(160, animSpeed)))
             ) {
                 ExtendedFloatingActionButton(
                     onClick = { showCreateDialog = true },
@@ -161,14 +192,16 @@ fun HomeScreen(
             AnimatedContent(
                 targetState = tracks.isEmpty(),
                 transitionSpec = {
-                    (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                    val enterMs = AnimationSpeedConfig.scaledDuration(260, animSpeed)
+                    val exitMs = AnimationSpeedConfig.scaledDuration(180, animSpeed)
+                    (fadeIn(tween(enterMs, easing = FastOutSlowInEasing)) +
                         scaleIn(
                             initialScale = 0.96f,
-                            animationSpec = tween(260, easing = FastOutSlowInEasing)
+                            animationSpec = tween(enterMs, easing = FastOutSlowInEasing)
                         ))
                         .togetherWith(
-                            fadeOut(tween(180)) +
-                                scaleOut(targetScale = 0.96f, animationSpec = tween(180))
+                            fadeOut(tween(exitMs)) +
+                                scaleOut(targetScale = 0.96f, animationSpec = tween(exitMs))
                         )
                 },
                 label = "home_empty_populated_transition"
@@ -195,7 +228,7 @@ fun HomeScreen(
                             start = 16.dp,
                             end = 16.dp,
                             top = 18.dp,
-                            bottom = innerPadding.calculateBottomPadding() + 92.dp
+                            bottom = innerPadding.calculateBottomPadding() + 96.dp
                         ),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
@@ -219,52 +252,66 @@ fun HomeScreen(
                             AnimatedVisibility(
                                 visibleState = visibleState,
                                 modifier = Modifier.animateItem(
-                                    fadeInSpec = tween(240),
+                                    fadeInSpec = tween(
+                                        AnimationSpeedConfig.scaledDuration(240, animSpeed)
+                                    ),
                                     placementSpec = spring(
                                         dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
+                                        stiffness = AnimationSpeedConfig.scaledStiffness(
+                                            Spring.StiffnessMediumLow,
+                                            animSpeed
+                                        )
                                     ),
-                                    fadeOutSpec = tween(200)
+                                    fadeOutSpec = tween(
+                                        AnimationSpeedConfig.scaledDuration(200, animSpeed)
+                                    )
                                 ),
                                 enter = expandVertically(
-                                    animationSpec = tween(300, easing = FastOutSlowInEasing),
+                                    animationSpec = tween(
+                                        AnimationSpeedConfig.scaledDuration(300, animSpeed),
+                                        easing = FastOutSlowInEasing
+                                    ),
                                     expandFrom = Alignment.Top
                                 ) + fadeIn(
-                                    animationSpec = tween(240)
+                                    animationSpec = tween(
+                                        AnimationSpeedConfig.scaledDuration(240, animSpeed)
+                                    )
                                 ) + scaleIn(
                                     initialScale = 0.92f,
                                     animationSpec = spring(
                                         dampingRatio = 0.76f,
-                                        stiffness = Spring.StiffnessMediumLow
+                                        stiffness = AnimationSpeedConfig.scaledStiffness(
+                                            Spring.StiffnessMediumLow,
+                                            animSpeed
+                                        )
                                     )
                                 ),
                                 exit = shrinkVertically(
-                                    animationSpec = tween(280, easing = FastOutSlowInEasing),
+                                    animationSpec = tween(
+                                        AnimationSpeedConfig.scaledDuration(280, animSpeed),
+                                        easing = FastOutSlowInEasing
+                                    ),
                                     shrinkTowards = Alignment.Top
                                 ) + fadeOut(
-                                    animationSpec = tween(200)
+                                    animationSpec = tween(
+                                        AnimationSpeedConfig.scaledDuration(200, animSpeed)
+                                    )
                                 ) + scaleOut(
                                     targetScale = 0.90f,
-                                    animationSpec = tween(240)
+                                    animationSpec = tween(
+                                        AnimationSpeedConfig.scaledDuration(240, animSpeed)
+                                    )
                                 )
                             ) {
                                 TrackCard(
                                     track = track,
                                     today = today,
+                                    canRedoUndone = track.id in undoneRecordTrackIds,
                                     onRespond = { onRespondTrack(track.id) },
                                     onEdit = { editingTrack = track },
                                     onUndoLast = { onUndoLastResponse(track.id) },
-                                    onDelete = {
-                                        if (track.id !in deletingTrackIds) {
-                                            deletingTrackIds = deletingTrackIds + track.id
-                                            scope.launch {
-                                                delay(300L)
-                                                onDeleteTrack(track.id)
-                                                knownTrackIds.remove(track.id)
-                                                deletingTrackIds = deletingTrackIds - track.id
-                                            }
-                                        }
-                                    }
+                                    onRedoUndone = { onRedoUndoneResponse(track.id) },
+                                    onDelete = { pendingDeleteTrack = track }
                                 )
                             }
                         }
@@ -296,6 +343,85 @@ fun HomeScreen(
                 editingTrack = null
             }
         )
+    }
+
+    val trackToDelete = pendingDeleteTrack
+    if (trackToDelete != null) {
+        ConfirmActionDialog(
+            message = strings.deleteTrackConfirmMessage,
+            isDestructive = true,
+            onDismiss = { pendingDeleteTrack = null },
+            onConfirm = {
+                pendingDeleteTrack = null
+                if (trackToDelete.id !in deletingTrackIds) {
+                    val originalIndex = tracks
+                        .indexOfFirst { it.id == trackToDelete.id }
+                        .coerceAtLeast(0)
+                    deletingTrackIds = deletingTrackIds + trackToDelete.id
+                    val deleteDelayMs = AnimationSpeedConfig.scaledDuration(300, animSpeed).toLong()
+                    val deletedMsg = strings.trackDeletedSnackbar(trackToDelete.name)
+                    val undoLabel = strings.actionUndo
+                    scope.launch {
+                        delay(deleteDelayMs)
+                        onDeleteTrack(trackToDelete.id)
+                        knownTrackIds.remove(trackToDelete.id)
+                        deletingTrackIds = deletingTrackIds - trackToDelete.id
+
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val result = snackbarHostState.showSnackbar(
+                            message = deletedMsg,
+                            actionLabel = undoLabel,
+                            duration = SnackbarDuration.Long
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            onRestoreTrack(trackToDelete, originalIndex)
+                        }
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ChromeStyleUndoBar(
+    message: String,
+    actionLabel: String?,
+    onAction: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 6.dp,
+        shadowElevation = 6.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (actionLabel != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                TextButton(onClick = onAction) {
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
     }
 }
 

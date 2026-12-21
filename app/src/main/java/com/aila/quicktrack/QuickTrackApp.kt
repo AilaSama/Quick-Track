@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.aila.quicktrack.data.AnimationSpeedConfig
 import com.aila.quicktrack.data.AppPreferencesStorage
 import com.aila.quicktrack.data.TrackCsvCodec
 import com.aila.quicktrack.data.TrackCsvFileManager
@@ -62,10 +63,12 @@ fun QuickTrackApp() {
     val prefsStorage = remember(context) { AppPreferencesStorage(context.applicationContext) }
 
     var tracks by remember { mutableStateOf(storage.loadTracks()) }
+    var undoneRecordsByTrack by remember { mutableStateOf<Map<String, List<TrackRecord>>>(emptyMap()) }
     var preferences by remember { mutableStateOf(prefsStorage.load()) }
     var today by remember { mutableStateOf(LocalDate.now()) }
 
     val strings = remember(preferences.language) { stringsFor(preferences.language) }
+    val animSpeed = preferences.animationSpeed
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -166,41 +169,60 @@ fun QuickTrackApp() {
         performExport()
     }
 
-    QuickTrackTheme(themeMode = preferences.themeMode) {
+    QuickTrackTheme(
+        themeMode = preferences.themeMode,
+        appColorScheme = preferences.colorScheme,
+        animationSpeed = animSpeed
+    ) {
         CompositionLocalProvider(LocalAppStrings provides strings) {
+            val enterDuration = AnimationSpeedConfig.scaledDuration(300, animSpeed)
+            val popDuration = AnimationSpeedConfig.scaledDuration(280, animSpeed)
+
             NavHost(
                 navController = navController,
                 startDestination = Routes.HOME,
                 enterTransition = {
                     slideIntoContainer(
                         towards = AnimatedContentTransitionScope.SlideDirection.Left,
-                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                        animationSpec = tween(
+                            durationMillis = enterDuration,
+                            easing = FastOutSlowInEasing
+                        )
                     )
                 },
                 exitTransition = {
                     slideOutOfContainer(
                         towards = AnimatedContentTransitionScope.SlideDirection.Left,
-                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                        animationSpec = tween(
+                            durationMillis = enterDuration,
+                            easing = FastOutSlowInEasing
+                        ),
                         targetOffset = { it / 6 }
                     ) + fadeOut(
-                        animationSpec = tween(durationMillis = 300),
+                        animationSpec = tween(durationMillis = enterDuration),
                         targetAlpha = 0.88f
                     )
                 },
                 popEnterTransition = {
                     slideIntoContainer(
                         towards = AnimatedContentTransitionScope.SlideDirection.Right,
-                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                        animationSpec = tween(
+                            durationMillis = popDuration,
+                            easing = FastOutSlowInEasing
+                        ),
                         initialOffset = { it / 6 }
                     ) + fadeIn(
-                        animationSpec = tween(durationMillis = 280),
+                        animationSpec = tween(durationMillis = popDuration),
                         initialAlpha = 0.88f
                     )
                 },
                 popExitTransition = {
                     slideOutOfContainer(
                         towards = AnimatedContentTransitionScope.SlideDirection.Right,
-                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                        animationSpec = tween(
+                            durationMillis = popDuration,
+                            easing = FastOutSlowInEasing
+                        )
                     )
                 }
             ) {
@@ -208,6 +230,9 @@ fun QuickTrackApp() {
                     HomeScreen(
                         tracks = tracks,
                         today = today,
+                        undoneRecordTrackIds = undoneRecordsByTrack
+                            .filterValues { it.isNotEmpty() }
+                            .keys,
                         onCreateTrack = { name, colorKey ->
                             updateTracks { list ->
                                 list + TrackItem(name = name, colorKey = colorKey)
@@ -231,6 +256,7 @@ fun QuickTrackApp() {
                                 epochDay = currentDay.toEpochDay(),
                                 timestampMillis = System.currentTimeMillis()
                             )
+                            undoneRecordsByTrack = undoneRecordsByTrack - trackId
                             updateTracks { list ->
                                 list.map { item ->
                                     if (item.id == trackId) {
@@ -242,6 +268,10 @@ fun QuickTrackApp() {
                             }
                         },
                         onUndoLastResponse = { trackId ->
+                            val target = tracks.firstOrNull { it.id == trackId }
+                            val removed = target?.records?.lastOrNull() ?: return@HomeScreen
+                            val prevStack = undoneRecordsByTrack[trackId].orEmpty()
+                            undoneRecordsByTrack = undoneRecordsByTrack + (trackId to (prevStack + removed))
                             updateTracks { list ->
                                 list.map { item ->
                                     if (item.id == trackId && item.records.isNotEmpty()) {
@@ -252,8 +282,42 @@ fun QuickTrackApp() {
                                 }
                             }
                         },
+                        onRedoUndoneResponse = { trackId ->
+                            val stack = undoneRecordsByTrack[trackId].orEmpty()
+                            val toRestore = stack.lastOrNull() ?: return@HomeScreen
+                            val remaining = stack.dropLast(1)
+                            undoneRecordsByTrack = if (remaining.isEmpty()) {
+                                undoneRecordsByTrack - trackId
+                            } else {
+                                undoneRecordsByTrack + (trackId to remaining)
+                            }
+                            updateTracks { list ->
+                                list.map { item ->
+                                    if (item.id == trackId) {
+                                        val restored = (item.records + toRestore).sortedWith(
+                                            compareBy<TrackRecord> { it.epochDay }
+                                                .thenBy { it.timestampMillis }
+                                        )
+                                        item.copy(records = restored)
+                                    } else {
+                                        item
+                                    }
+                                }
+                            }
+                        },
                         onDeleteTrack = { trackId ->
                             updateTracks { list -> list.filterNot { it.id == trackId } }
+                        },
+                        onRestoreTrack = { track, originalIndex ->
+                            updateTracks { list ->
+                                if (list.any { it.id == track.id }) {
+                                    list
+                                } else {
+                                    val mutable = list.toMutableList()
+                                    mutable.add(originalIndex.coerceIn(0, mutable.size), track)
+                                    mutable.toList()
+                                }
+                            }
                         },
                         onMenuClick = { navController.navigate(Routes.MENU) }
                     )
@@ -279,14 +343,25 @@ fun QuickTrackApp() {
                 composable(Routes.SETTING) {
                     SettingsScreen(
                         themeMode = preferences.themeMode,
+                        colorSchemePreset = preferences.colorScheme,
                         language = preferences.language,
+                        animationSpeed = preferences.animationSpeed,
                         onThemeModeChange = { mode ->
                             preferences = preferences.copy(themeMode = mode)
                             prefsStorage.saveThemeMode(mode)
                         },
+                        onColorSchemeChange = { scheme ->
+                            preferences = preferences.copy(colorScheme = scheme)
+                            prefsStorage.saveColorScheme(scheme)
+                        },
                         onLanguageChange = { lang ->
                             preferences = preferences.copy(language = lang)
                             prefsStorage.saveLanguage(lang)
+                        },
+                        onAnimationSpeedChange = { speed ->
+                            val snapped = AnimationSpeedConfig.snap(speed)
+                            preferences = preferences.copy(animationSpeed = snapped)
+                            prefsStorage.saveAnimationSpeed(snapped)
                         },
                         onBackClick = { navController.popBackStack() }
                     )

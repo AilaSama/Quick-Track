@@ -58,13 +58,13 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aila.quicktrack.R
 import com.aila.quicktrack.model.TrackItem
 import com.aila.quicktrack.ui.components.TrackCard
 import com.aila.quicktrack.ui.components.TrackEditorDialog
+import com.aila.quicktrack.ui.i18n.LocalAppStrings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -82,6 +82,7 @@ fun HomeScreen(
     onMenuClick: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val strings = LocalAppStrings.current
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingTrack by remember { mutableStateOf<TrackItem?>(null) }
 
@@ -96,7 +97,7 @@ fun HomeScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = stringResource(R.string.app_name),
+                        text = strings.appName,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Medium
                     )
@@ -105,7 +106,7 @@ fun HomeScreen(
                     IconButton(onClick = onMenuClick) {
                         Icon(
                             painter = painterResource(R.drawable.ic_menu),
-                            contentDescription = stringResource(R.string.menu_content_description)
+                            contentDescription = strings.menuDesc
                         )
                     }
                 },
@@ -142,7 +143,7 @@ fun HomeScreen(
                     },
                     text = {
                         Text(
-                            text = stringResource(R.string.create_track_fab),
+                            text = strings.createTrackFab,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -347,7 +348,7 @@ private fun EmptyAddTrackCard(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = stringResource(R.string.create_first_track),
+                text = LocalAppStrings.current.createFirstTrack,
                 style = MaterialTheme.typography.titleLarge,
                 color = contentColor
             )

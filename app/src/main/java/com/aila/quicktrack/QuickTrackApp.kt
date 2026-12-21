@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -27,14 +27,19 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.aila.quicktrack.data.AppPreferencesStorage
 import com.aila.quicktrack.data.TrackCsvCodec
 import com.aila.quicktrack.data.TrackCsvFileManager
 import com.aila.quicktrack.data.TrackStorage
 import com.aila.quicktrack.model.TrackItem
 import com.aila.quicktrack.model.TrackRecord
+import com.aila.quicktrack.ui.i18n.LocalAppStrings
+import com.aila.quicktrack.ui.i18n.stringsFor
+import com.aila.quicktrack.ui.screens.AboutScreen
 import com.aila.quicktrack.ui.screens.HomeScreen
 import com.aila.quicktrack.ui.screens.MenuScreen
-import com.aila.quicktrack.ui.screens.PlaceholderScreen
+import com.aila.quicktrack.ui.screens.SettingsScreen
+import com.aila.quicktrack.ui.theme.QuickTrackTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,7 +49,7 @@ private object Routes {
     const val HOME = "home"
     const val MENU = "menu"
     const val SETTING = "setting"
-    const val INFO = "info"
+    const val ABOUT = "about"
 }
 
 @Composable
@@ -52,10 +57,15 @@ fun QuickTrackApp() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+
     val storage = remember(context) { TrackStorage(context.applicationContext) }
+    val prefsStorage = remember(context) { AppPreferencesStorage(context.applicationContext) }
 
     var tracks by remember { mutableStateOf(storage.loadTracks()) }
+    var preferences by remember { mutableStateOf(prefsStorage.load()) }
     var today by remember { mutableStateOf(LocalDate.now()) }
+
+    val strings = remember(preferences.language) { stringsFor(preferences.language) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -77,6 +87,7 @@ fun QuickTrackApp() {
 
     fun performExport() {
         val snapshot = tracks
+        val activeStrings = strings
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 TrackCsvFileManager.exportToDownloads(context.applicationContext, snapshot)
@@ -84,13 +95,13 @@ fun QuickTrackApp() {
             result.onSuccess { fileName ->
                 Toast.makeText(
                     context,
-                    context.getString(R.string.export_success, fileName),
+                    activeStrings.exportSuccess(fileName),
                     Toast.LENGTH_LONG
                 ).show()
             }.onFailure { error ->
                 Toast.makeText(
                     context,
-                    context.getString(R.string.export_failed, error.localizedMessage ?: "未知错误"),
+                    activeStrings.exportFailed(error.localizedMessage ?: activeStrings.unknownError),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -105,7 +116,7 @@ fun QuickTrackApp() {
         } else {
             Toast.makeText(
                 context,
-                context.getString(R.string.export_failed, "未授予存储写入权限"),
+                strings.exportFailed(strings.storagePermissionDenied),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -115,6 +126,7 @@ fun QuickTrackApp() {
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val activeStrings = strings
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 TrackCsvFileManager.importFromUri(context.applicationContext, uri)
@@ -124,14 +136,16 @@ fun QuickTrackApp() {
                 updateTracks { current -> TrackCsvCodec.mergeTracks(current, imported) }
                 Toast.makeText(
                     context,
-                    context.getString(R.string.import_success, imported.size, recordCount),
+                    activeStrings.importSuccess(imported.size, recordCount),
                     Toast.LENGTH_LONG
                 ).show()
                 navController.popBackStack(Routes.HOME, inclusive = false)
             }.onFailure { error ->
                 Toast.makeText(
                     context,
-                    context.getString(R.string.import_failed, error.localizedMessage ?: "格式无效"),
+                    activeStrings.importFailed(
+                        error.localizedMessage ?: activeStrings.invalidCsvFormat
+                    ),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -152,119 +166,138 @@ fun QuickTrackApp() {
         performExport()
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = Routes.HOME,
-        enterTransition = {
-            slideIntoContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.Left,
-                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
-            )
-        },
-        exitTransition = {
-            slideOutOfContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.Left,
-                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-                targetOffset = { it / 6 }
-            ) + fadeOut(
-                animationSpec = tween(durationMillis = 300),
-                targetAlpha = 0.88f
-            )
-        },
-        popEnterTransition = {
-            slideIntoContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.Right,
-                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
-                initialOffset = { it / 6 }
-            ) + fadeIn(
-                animationSpec = tween(durationMillis = 280),
-                initialAlpha = 0.88f
-            )
-        },
-        popExitTransition = {
-            slideOutOfContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.Right,
-                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
-            )
-        }
-    ) {
-        composable(Routes.HOME) {
-            HomeScreen(
-                tracks = tracks,
-                today = today,
-                onCreateTrack = { name, colorKey ->
-                    updateTracks { list ->
-                        list + TrackItem(name = name, colorKey = colorKey)
-                    }
-                },
-                onUpdateTrack = { trackId, name, colorKey ->
-                    updateTracks { list ->
-                        list.map { item ->
-                            if (item.id == trackId) {
-                                item.copy(name = name, colorKey = colorKey)
-                            } else {
-                                item
-                            }
-                        }
-                    }
-                },
-                onRespondTrack = { trackId ->
-                    val currentDay = LocalDate.now()
-                    today = currentDay
-                    val newRecord = TrackRecord(
-                        epochDay = currentDay.toEpochDay(),
-                        timestampMillis = System.currentTimeMillis()
+    QuickTrackTheme(themeMode = preferences.themeMode) {
+        CompositionLocalProvider(LocalAppStrings provides strings) {
+            NavHost(
+                navController = navController,
+                startDestination = Routes.HOME,
+                enterTransition = {
+                    slideIntoContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.Left,
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
                     )
-                    updateTracks { list ->
-                        list.map { item ->
-                            if (item.id == trackId) {
-                                item.copy(records = item.records + newRecord)
-                            } else {
-                                item
+                },
+                exitTransition = {
+                    slideOutOfContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.Left,
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                        targetOffset = { it / 6 }
+                    ) + fadeOut(
+                        animationSpec = tween(durationMillis = 300),
+                        targetAlpha = 0.88f
+                    )
+                },
+                popEnterTransition = {
+                    slideIntoContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.Right,
+                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                        initialOffset = { it / 6 }
+                    ) + fadeIn(
+                        animationSpec = tween(durationMillis = 280),
+                        initialAlpha = 0.88f
+                    )
+                },
+                popExitTransition = {
+                    slideOutOfContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.Right,
+                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                    )
+                }
+            ) {
+                composable(Routes.HOME) {
+                    HomeScreen(
+                        tracks = tracks,
+                        today = today,
+                        onCreateTrack = { name, colorKey ->
+                            updateTracks { list ->
+                                list + TrackItem(name = name, colorKey = colorKey)
                             }
-                        }
-                    }
-                },
-                onUndoLastResponse = { trackId ->
-                    updateTracks { list ->
-                        list.map { item ->
-                            if (item.id == trackId && item.records.isNotEmpty()) {
-                                item.copy(records = item.records.dropLast(1))
-                            } else {
-                                item
+                        },
+                        onUpdateTrack = { trackId, name, colorKey ->
+                            updateTracks { list ->
+                                list.map { item ->
+                                    if (item.id == trackId) {
+                                        item.copy(name = name, colorKey = colorKey)
+                                    } else {
+                                        item
+                                    }
+                                }
                             }
-                        }
-                    }
-                },
-                onDeleteTrack = { trackId ->
-                    updateTracks { list -> list.filterNot { it.id == trackId } }
-                },
-                onMenuClick = { navController.navigate(Routes.MENU) }
-            )
-        }
+                        },
+                        onRespondTrack = { trackId ->
+                            val currentDay = LocalDate.now()
+                            today = currentDay
+                            val newRecord = TrackRecord(
+                                epochDay = currentDay.toEpochDay(),
+                                timestampMillis = System.currentTimeMillis()
+                            )
+                            updateTracks { list ->
+                                list.map { item ->
+                                    if (item.id == trackId) {
+                                        item.copy(records = item.records + newRecord)
+                                    } else {
+                                        item
+                                    }
+                                }
+                            }
+                        },
+                        onUndoLastResponse = { trackId ->
+                            updateTracks { list ->
+                                list.map { item ->
+                                    if (item.id == trackId && item.records.isNotEmpty()) {
+                                        item.copy(records = item.records.dropLast(1))
+                                    } else {
+                                        item
+                                    }
+                                }
+                            }
+                        },
+                        onDeleteTrack = { trackId ->
+                            updateTracks { list -> list.filterNot { it.id == trackId } }
+                        },
+                        onMenuClick = { navController.navigate(Routes.MENU) }
+                    )
+                }
 
-        composable(Routes.MENU) {
-            MenuScreen(
-                onCloseClick = { navController.popBackStack() },
-                onSettingClick = { navController.navigate(Routes.SETTING) },
-                onExportClick = { triggerExport() },
-                onImportClick = { importCsvLauncher.launch(arrayOf("*/*")) },
-                onInfoClick = { navController.navigate(Routes.INFO) }
-            )
-        }
+                composable(Routes.MENU) {
+                    MenuScreen(
+                        onCloseClick = { navController.popBackStack() },
+                        onSettingClick = { navController.navigate(Routes.SETTING) },
+                        onExportClick = { triggerExport() },
+                        onImportClick = {
+                            Toast.makeText(
+                                context,
+                                strings.importPickerHint,
+                                Toast.LENGTH_LONG
+                            ).show()
+                            importCsvLauncher.launch(arrayOf("*/*"))
+                        },
+                        onAboutClick = { navController.navigate(Routes.ABOUT) }
+                    )
+                }
 
-        composable(Routes.SETTING) {
-            PlaceholderScreen(
-                title = stringResource(R.string.menu_setting),
-                onBackClick = { navController.popBackStack() }
-            )
-        }
+                composable(Routes.SETTING) {
+                    SettingsScreen(
+                        themeMode = preferences.themeMode,
+                        language = preferences.language,
+                        onThemeModeChange = { mode ->
+                            preferences = preferences.copy(themeMode = mode)
+                            prefsStorage.saveThemeMode(mode)
+                        },
+                        onLanguageChange = { lang ->
+                            preferences = preferences.copy(language = lang)
+                            prefsStorage.saveLanguage(lang)
+                        },
+                        onBackClick = { navController.popBackStack() }
+                    )
+                }
 
-        composable(Routes.INFO) {
-            PlaceholderScreen(
-                title = stringResource(R.string.menu_info),
-                onBackClick = { navController.popBackStack() }
-            )
+                composable(Routes.ABOUT) {
+                    AboutScreen(
+                        onBackClick = { navController.popBackStack() }
+                    )
+                }
+            }
         }
     }
 }

@@ -78,7 +78,8 @@ import com.aila.quicktrack.model.TrackAnalyzer
 import com.aila.quicktrack.model.TrackColorPreset
 import com.aila.quicktrack.model.TrackItem
 import com.aila.quicktrack.model.TrackPalette
-import com.aila.quicktrack.model.resolvePalette
+import com.aila.quicktrack.ui.i18n.LocalAppStrings
+import com.aila.quicktrack.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -95,11 +96,13 @@ fun TrackCard(
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val darkTheme = LocalIsDarkTheme.current
+    val strings = LocalAppStrings.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
 
-    val palette = remember(track.colorKey, colorScheme) {
-        TrackColorPreset.fromKey(track.colorKey).resolvePalette(colorScheme)
+    val palette = remember(track.colorKey, colorScheme, darkTheme) {
+        TrackColorPreset.fromKey(track.colorKey).resolvePalette(colorScheme, darkTheme)
     }
     val analysis = remember(track.records, today) {
         TrackAnalyzer.analyze(track.records, today)
@@ -109,9 +112,9 @@ fun TrackCard(
     var pressOffset by remember { mutableStateOf(Offset.Zero) }
 
     val statusText = when (val days = analysis.daysSinceLastResponse) {
-        null -> stringResource(R.string.last_response_never)
-        0L -> stringResource(R.string.last_response_today)
-        else -> stringResource(R.string.last_response_days_ago, days)
+        null -> strings.lastResponseNever
+        0L -> strings.lastResponseToday
+        else -> strings.lastResponseDaysAgo(days)
     }
 
     Box(modifier = modifier.fillMaxWidth()) {
@@ -185,7 +188,7 @@ fun TrackCard(
                         modifier = Modifier.height(34.dp)
                     ) {
                         Text(
-                            text = stringResource(R.string.action_respond),
+                            text = strings.actionRespond,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Medium
                         )
@@ -247,7 +250,7 @@ fun TrackCard(
                     ) {
                         TrackContextMenuItem(
                             iconRes = R.drawable.ic_edit,
-                            label = stringResource(R.string.action_edit),
+                            label = strings.actionEdit,
                             tint = colorScheme.onSurface,
                             onClick = {
                                 menuExpanded = false
@@ -257,7 +260,7 @@ fun TrackCard(
                         if (track.records.isNotEmpty()) {
                             TrackContextMenuItem(
                                 iconRes = R.drawable.ic_undo,
-                                label = stringResource(R.string.action_undo_last),
+                                label = strings.actionUndoLast,
                                 tint = colorScheme.onSurface,
                                 onClick = {
                                     menuExpanded = false
@@ -267,7 +270,7 @@ fun TrackCard(
                         }
                         TrackContextMenuItem(
                             iconRes = R.drawable.ic_delete,
-                            label = stringResource(R.string.action_delete),
+                            label = strings.actionDelete,
                             tint = colorScheme.error,
                             onClick = {
                                 menuExpanded = false

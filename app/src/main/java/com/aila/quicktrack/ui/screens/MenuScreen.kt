@@ -25,9 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.aila.quicktrack.R
+import com.aila.quicktrack.ui.i18n.LocalAppStrings
 
 @Composable
 fun MenuScreen(
@@ -35,8 +35,10 @@ fun MenuScreen(
     onSettingClick: () -> Unit,
     onExportClick: () -> Unit,
     onImportClick: () -> Unit,
-    onInfoClick: () -> Unit
+    onAboutClick: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.surfaceContainer
@@ -57,7 +59,7 @@ fun MenuScreen(
                 IconButton(onClick = onCloseClick) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
-                        contentDescription = stringResource(R.string.close_content_description),
+                        contentDescription = strings.closeDesc,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -71,26 +73,26 @@ fun MenuScreen(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     MenuOptionRow(
                         iconRes = R.drawable.ic_settings,
-                        label = stringResource(R.string.menu_setting),
+                        label = strings.menuSetting,
                         onClick = onSettingClick
                     )
                     MenuRowDivider()
                     MenuOptionRow(
                         iconRes = R.drawable.ic_export,
-                        label = stringResource(R.string.menu_export),
+                        label = strings.menuExport,
                         onClick = onExportClick
                     )
                     MenuRowDivider()
                     MenuOptionRow(
                         iconRes = R.drawable.ic_import,
-                        label = stringResource(R.string.menu_import),
+                        label = strings.menuImport,
                         onClick = onImportClick
                     )
                     MenuRowDivider()
                     MenuOptionRow(
                         iconRes = R.drawable.ic_info,
-                        label = stringResource(R.string.menu_info),
-                        onClick = onInfoClick
+                        label = strings.menuAbout,
+                        onClick = onAboutClick
                     )
                 }
             }

@@ -33,6 +33,8 @@ import com.aila.quicktrack.R
 fun MenuScreen(
     onCloseClick: () -> Unit,
     onSettingClick: () -> Unit,
+    onExportClick: () -> Unit,
+    onImportClick: () -> Unit,
     onInfoClick: () -> Unit
 ) {
     Surface(
@@ -72,10 +74,19 @@ fun MenuScreen(
                         label = stringResource(R.string.menu_setting),
                         onClick = onSettingClick
                     )
-                    HorizontalDivider(
-                        thickness = 1.dp,
-                        color = MaterialTheme.colorScheme.surfaceContainer
+                    MenuRowDivider()
+                    MenuOptionRow(
+                        iconRes = R.drawable.ic_export,
+                        label = stringResource(R.string.menu_export),
+                        onClick = onExportClick
                     )
+                    MenuRowDivider()
+                    MenuOptionRow(
+                        iconRes = R.drawable.ic_import,
+                        label = stringResource(R.string.menu_import),
+                        onClick = onImportClick
+                    )
+                    MenuRowDivider()
                     MenuOptionRow(
                         iconRes = R.drawable.ic_info,
                         label = stringResource(R.string.menu_info),
@@ -85,6 +96,14 @@ fun MenuScreen(
             }
         }
     }
+}
+
+@Composable
+private fun MenuRowDivider() {
+    HorizontalDivider(
+        thickness = 1.dp,
+        color = MaterialTheme.colorScheme.surfaceContainer
+    )
 }
 
 @Composable

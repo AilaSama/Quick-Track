@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Quick Track</string>
+    <string name="menu_content_description">Menu</string>
+    <string name="close_content_description">Close</string>
+    <string name="back_content_description">Back</string>
+    <string name="menu_setting">Setting</string>
+    <string name="menu_info">Info</string>
+    <string name="hello_world">HelloWorld</string>
+</resources>

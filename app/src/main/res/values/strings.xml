@@ -4,6 +4,8 @@
     <string name="close_content_description">Close</string>
     <string name="back_content_description">Back</string>
     <string name="menu_setting">Setting</string>
+    <string name="menu_export">导出</string>
+    <string name="menu_import">导入</string>
     <string name="menu_info">Info</string>
     <string name="hello_world">HelloWorld</string>
 
@@ -21,4 +23,9 @@
     <string name="last_response_never">（尚未响应）</string>
     <string name="last_response_today">（上次响应是在今天）</string>
     <string name="last_response_days_ago">（上次响应是在%1$d天前）</string>
+
+    <string name="export_success">已导出至 Downloads/Quick_Track/%1$s</string>
+    <string name="export_failed">导出失败：%1$s</string>
+    <string name="import_success">已导入 %1$d 条轨道，共 %2$d 条记录</string>
+    <string name="import_failed">导入失败：%1$s</string>
 </resources>

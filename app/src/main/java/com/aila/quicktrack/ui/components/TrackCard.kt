@@ -1,14 +1,15 @@
 package com.aila.quicktrack.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -23,13 +24,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,18 +49,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.aila.quicktrack.R
 import com.aila.quicktrack.model.TrackAnalysis
 import com.aila.quicktrack.model.TrackAnalyzer
@@ -72,7 +84,6 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TrackCard(
     track: TrackItem,
@@ -84,6 +95,9 @@ fun TrackCard(
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+
     val palette = remember(track.colorKey, colorScheme) {
         TrackColorPreset.fromKey(track.colorKey).resolvePalette(colorScheme)
     }
@@ -92,6 +106,7 @@ fun TrackCard(
     }
 
     var menuExpanded by remember { mutableStateOf(false) }
+    var pressOffset by remember { mutableStateOf(Offset.Zero) }
 
     val statusText = when (val days = analysis.daysSinceLastResponse) {
         null -> stringResource(R.string.last_response_never)
@@ -104,10 +119,15 @@ fun TrackCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
-                .combinedClickable(
-                    onClick = {},
-                    onLongClick = { menuExpanded = true }
-                ),
+                .pointerInput(track.id) {
+                    detectTapGestures(
+                        onLongPress = { offset ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            pressOffset = offset
+                            menuExpanded = true
+                        }
+                    )
+                },
             shape = RoundedCornerShape(24.dp),
             color = palette.cardBackground
         ) {
@@ -174,52 +194,156 @@ fun TrackCard(
             }
         }
 
-        DropdownMenu(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false }
-        ) {
-            DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.action_edit)) },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_edit),
-                        contentDescription = null
-                    )
-                },
-                onClick = {
-                    menuExpanded = false
-                    onEdit()
-                }
-            )
-            if (track.records.isNotEmpty()) {
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.action_undo_last)) },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_undo),
-                            contentDescription = null
-                        )
-                    },
-                    onClick = {
-                        menuExpanded = false
-                        onUndoLast()
-                    }
+        if (menuExpanded) {
+            val marginPx = with(density) { 10.dp.roundToPx() }
+            val edgePaddingPx = with(density) { 12.dp.roundToPx() }
+            var placedOnRight by remember(pressOffset) { mutableStateOf(true) }
+
+            val positionProvider = remember(pressOffset, marginPx, edgePaddingPx) {
+                TouchPointMenuPositionProvider(
+                    pressOffset = pressOffset,
+                    horizontalMarginPx = marginPx,
+                    edgePaddingPx = edgePaddingPx,
+                    onSideResolved = { onRight -> placedOnRight = onRight }
                 )
             }
-            DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.action_delete)) },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_delete),
-                        contentDescription = null
+
+            Popup(
+                popupPositionProvider = positionProvider,
+                onDismissRequest = { menuExpanded = false },
+                properties = PopupProperties(focusable = true)
+            ) {
+                val popupProgress = remember { Animatable(0f) }
+                LaunchedEffect(Unit) {
+                    popupProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = 0.78f,
+                            stiffness = Spring.StiffnessMedium
+                        )
                     )
-                },
-                onClick = {
-                    menuExpanded = false
-                    onDelete()
                 }
-            )
+
+                Surface(
+                    modifier = Modifier
+                        .widthIn(min = 168.dp)
+                        .graphicsLayer {
+                            val scale = lerp(0.86f, 1f, popupProgress.value)
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = popupProgress.value.coerceIn(0f, 1f)
+                            transformOrigin = TransformOrigin(
+                                pivotFractionX = if (placedOnRight) 0f else 1f,
+                                pivotFractionY = 0.25f
+                            )
+                        },
+                    shape = RoundedCornerShape(22.dp),
+                    color = colorScheme.surfaceContainerHigh,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 10.dp
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
+                    ) {
+                        TrackContextMenuItem(
+                            iconRes = R.drawable.ic_edit,
+                            label = stringResource(R.string.action_edit),
+                            tint = colorScheme.onSurface,
+                            onClick = {
+                                menuExpanded = false
+                                onEdit()
+                            }
+                        )
+                        if (track.records.isNotEmpty()) {
+                            TrackContextMenuItem(
+                                iconRes = R.drawable.ic_undo,
+                                label = stringResource(R.string.action_undo_last),
+                                tint = colorScheme.onSurface,
+                                onClick = {
+                                    menuExpanded = false
+                                    onUndoLast()
+                                }
+                            )
+                        }
+                        TrackContextMenuItem(
+                            iconRes = R.drawable.ic_delete,
+                            label = stringResource(R.string.action_delete),
+                            tint = colorScheme.error,
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            }
+                        )
+                    }
+                }
+            }
         }
+    }
+}
+
+private class TouchPointMenuPositionProvider(
+    private val pressOffset: Offset,
+    private val horizontalMarginPx: Int,
+    private val edgePaddingPx: Int,
+    private val onSideResolved: (Boolean) -> Unit
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize
+    ): IntOffset {
+        val touchX = anchorBounds.left + pressOffset.x.roundToInt()
+        val touchY = anchorBounds.top + pressOffset.y.roundToInt()
+
+        val spaceOnRight = windowSize.width - edgePaddingPx - (touchX + horizontalMarginPx)
+        val fitsRight = spaceOnRight >= popupContentSize.width
+        onSideResolved(fitsRight)
+
+        val maxX = (windowSize.width - edgePaddingPx - popupContentSize.width)
+            .coerceAtLeast(edgePaddingPx)
+        val x = if (fitsRight) {
+            (touchX + horizontalMarginPx).coerceIn(edgePaddingPx, maxX)
+        } else {
+            (touchX - horizontalMarginPx - popupContentSize.width).coerceIn(edgePaddingPx, maxX)
+        }
+
+        val maxY = (windowSize.height - edgePaddingPx - popupContentSize.height)
+            .coerceAtLeast(edgePaddingPx)
+        val preferredY = touchY - (popupContentSize.height / 3)
+        val y = preferredY.coerceIn(edgePaddingPx, maxY)
+
+        return IntOffset(x, y)
+    }
+}
+
+@Composable
+private fun TrackContextMenuItem(
+    @DrawableRes iconRes: Int,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = tint
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = tint
+        )
     }
 }
 

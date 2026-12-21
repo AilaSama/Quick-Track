@@ -1,0 +1,11 @@
+track_id,track_name,color_key,created_at_millis,record_id,record_date,record_timestamp_millis
+sample-track-bath,洗澡,SKY,1764547200000,sample-bath-01,2026-12-01,1796126400000
+sample-track-bath,洗澡,SKY,1764547200000,sample-bath-02,2026-12-03,1796299200000
+sample-track-bath,洗澡,SKY,1764547200000,sample-bath-03,2026-12-05,1796472000000
+sample-track-bath,洗澡,SKY,1764547200000,sample-bath-04,2026-12-07,1796644800000
+sample-track-bath,洗澡,SKY,1764547200000,sample-bath-05,2026-12-09,1796817600000
+sample-track-bath,洗澡,SKY,1764547200000,sample-bath-06,2026-12-11,1796990400000
+sample-track-bath,洗澡,SKY,1764547200000,sample-bath-07,2026-12-13,1797163200000
+sample-track-bath,洗澡,SKY,1764547200000,sample-bath-08,2026-12-15,1797336000000
+sample-track-bath,洗澡,SKY,1764547200000,sample-bath-09,2026-12-17,1797508800000
+sample-track-bath,洗澡,SKY,1764547200000,sample-bath-10,2026-12-19,1797681600000

@@ -7,9 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag name (e.g. v0.1.0-alpha)"
+        description: "Release tag name (e.g. v0.3.0-alpha)"
         required: true
-        default: "v0.1.0-alpha"
+        default: "v0.3.0-alpha"
+      extra_files:
+        description: "Optional space-separated extra repo files to include in release"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -30,11 +34,30 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Decode release keystore
+        if: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/quicktrack-release.jks"
+          echo "RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/quicktrack-release.jks" >> "$GITHUB_ENV"
+
       - name: Build release APK
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Prepare APK asset
-        run: cp app/build/outputs/apk/release/app-release.apk QuickTrack-release.apk
+      - name: Prepare release assets
+        run: |
+          mkdir -p release_out
+          cp app/build/outputs/apk/release/app-release.apk release_out/QuickTrack-release.apk
+          if [ -n "${{ inputs.extra_files }}" ]; then
+            for f in ${{ inputs.extra_files }}; do
+              cp "$f" release_out/
+            done
+          fi
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -42,4 +65,4 @@ jobs:
           tag_name: ${{ inputs.tag || github.ref_name }}
           name: Quick Track ${{ inputs.tag || github.ref_name }}
           prerelease: true
-          files: QuickTrack-release.apk
+          files: release_out/*

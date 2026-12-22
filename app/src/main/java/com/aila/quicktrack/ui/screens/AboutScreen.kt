@@ -67,7 +67,7 @@ fun AboutScreen(
     val versionName = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "0.6.0-alpha" }
+        }.getOrNull().orEmpty().ifBlank { "0.7.0-alpha" }
     }
 
     LaunchedEffect(autoCheckUpdates, updateChannel) {

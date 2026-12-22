@@ -2,10 +2,18 @@ package com.aila.quicktrack.model
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import com.aila.quicktrack.data.AppLanguage
+import com.aila.quicktrack.data.MinTimeUnit
+import com.aila.quicktrack.data.TimeFormatMode
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 import java.util.UUID
+import kotlin.math.ln
 import kotlin.math.roundToLong
 
 const val DEFAULT_TRACK_LIST_ID = "default"
@@ -60,6 +68,7 @@ private fun lightCardPalette(
     swatch = Color(swatch),
     cardBackground = Color(cardBg),
     barPrimary = Color(barPrimary),
+    // Opaque solid lighter tint prevents color bleed where the bar intersects the horizontal line
     barSecondary = Color(barSecondary),
     title = Color(title),
     subtitle = Color(subtitle).copy(alpha = 0.80f),
@@ -76,18 +85,24 @@ private fun darkCardPalette(
     title: Long,
     buttonBg: Long,
     buttonText: Long
-): TrackPalette = TrackPalette(
-    swatch = Color(swatch),
-    cardBackground = Color(cardBg),
-    barPrimary = Color(barPrimary),
-    barSecondary = Color(barPrimary).copy(alpha = 0.42f),
-    title = Color(title),
-    subtitle = Color(title).copy(alpha = 0.68f),
-    dateLabel = Color(title).copy(alpha = 0.62f),
-    trackLine = Color(title).copy(alpha = 0.24f),
-    buttonContainer = Color(buttonBg),
-    buttonContent = Color(buttonText)
-)
+): TrackPalette {
+    val bgColor = Color(cardBg)
+    val primaryBarColor = Color(barPrimary)
+    // Pre-blend as an opaque solid color against cardBg so crossing trackLine never shows alpha seam
+    val solidSecondaryBar = lerp(bgColor, primaryBarColor, 0.45f)
+    return TrackPalette(
+        swatch = Color(swatch),
+        cardBackground = bgColor,
+        barPrimary = primaryBarColor,
+        barSecondary = solidSecondaryBar,
+        title = Color(title),
+        subtitle = Color(title).copy(alpha = 0.68f),
+        dateLabel = Color(title).copy(alpha = 0.62f),
+        trackLine = Color(title).copy(alpha = 0.24f),
+        buttonContainer = Color(buttonBg),
+        buttonContent = Color(buttonText)
+    )
+}
 
 enum class TrackColorPreset(
     val key: String,
@@ -370,11 +385,16 @@ enum class TrackColorPreset(
 
     fun resolvePalette(colorScheme: ColorScheme, darkTheme: Boolean): TrackPalette {
         if (this == MONET) {
+            val solidSecondary = lerp(
+                colorScheme.primaryContainer,
+                colorScheme.primary,
+                if (darkTheme) 0.44f else 0.48f
+            )
             return TrackPalette(
                 swatch = colorScheme.primary,
                 cardBackground = colorScheme.primaryContainer,
                 barPrimary = colorScheme.primary,
-                barSecondary = colorScheme.primary.copy(alpha = if (darkTheme) 0.42f else 0.45f),
+                barSecondary = solidSecondary,
                 title = colorScheme.onPrimaryContainer,
                 subtitle = colorScheme.onPrimaryContainer.copy(alpha = 0.70f),
                 dateLabel = colorScheme.onPrimaryContainer.copy(alpha = 0.60f),
@@ -397,6 +417,184 @@ data class TrackAnalysis(
     val stablePeriodDays: Long?,
     val upcomingEpochDays: List<Long>
 )
+
+data class TimelinePositions(
+    val historyPositions: List<Float>,
+    val futurePositions: List<Float>
+)
+
+object TimelineTimeFormatter {
+    private val MONTH_DAY_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("M/d")
+    private val YEAR_MONTH_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy/M")
+    private val YEAR_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy")
+
+    fun formatTopLabel(epochDay: Long, unit: MinTimeUnit): String {
+        val date = LocalDate.ofEpochDay(epochDay)
+        return when (unit) {
+            MinTimeUnit.YEAR -> date.format(YEAR_FORMATTER)
+            MinTimeUnit.MONTH -> date.format(YEAR_MONTH_FORMATTER)
+            MinTimeUnit.DAY,
+            MinTimeUnit.HOUR,
+            MinTimeUnit.MINUTE,
+            MinTimeUnit.SECOND -> date.format(MONTH_DAY_FORMATTER)
+        }
+    }
+
+    fun formatBottomLabel(
+        timestampMillis: Long,
+        unit: MinTimeUnit,
+        timeFormatMode: TimeFormatMode,
+        language: AppLanguage,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): String? {
+        if (!unit.showsTimeBelowBar || timestampMillis <= 0L) return null
+        val time = Instant.ofEpochMilli(timestampMillis).atZone(zoneId).toLocalTime()
+        val hour24 = time.hour
+        val minute = time.minute
+        val second = time.second
+
+        return when (timeFormatMode) {
+            TimeFormatMode.HOUR_24 -> when (unit) {
+                MinTimeUnit.HOUR -> if (language == AppLanguage.ZH) {
+                    "${hour24}时"
+                } else {
+                    String.format(Locale.US, "%02d:00", hour24)
+                }
+                MinTimeUnit.MINUTE -> String.format(Locale.US, "%02d:%02d", hour24, minute)
+                MinTimeUnit.SECOND -> String.format(
+                    Locale.US,
+                    "%02d:%02d:%02d",
+                    hour24,
+                    minute,
+                    second
+                )
+                else -> null
+            }
+
+            TimeFormatMode.HOUR_12 -> {
+                val isPm = hour24 >= 12
+                val hour12 = when {
+                    hour24 == 0 -> 12
+                    hour24 > 12 -> hour24 - 12
+                    else -> hour24
+                }
+                if (language == AppLanguage.ZH) {
+                    val period = if (isPm) "下午" else "上午"
+                    when (unit) {
+                        MinTimeUnit.HOUR -> "$period${hour12}时"
+                        MinTimeUnit.MINUTE -> String.format(
+                            Locale.US,
+                            "%s%d:%02d",
+                            period,
+                            hour12,
+                            minute
+                        )
+                        MinTimeUnit.SECOND -> String.format(
+                            Locale.US,
+                            "%s%d:%02d:%02d",
+                            period,
+                            hour12,
+                            minute,
+                            second
+                        )
+                        else -> null
+                    }
+                } else {
+                    val period = if (isPm) "PM" else "AM"
+                    when (unit) {
+                        MinTimeUnit.HOUR -> "$hour12 $period"
+                        MinTimeUnit.MINUTE -> String.format(
+                            Locale.US,
+                            "%d:%02d %s",
+                            hour12,
+                            minute,
+                            period
+                        )
+                        MinTimeUnit.SECOND -> String.format(
+                            Locale.US,
+                            "%d:%02d:%02d %s",
+                            hour12,
+                            minute,
+                            second,
+                            period
+                        )
+                        else -> null
+                    }
+                }
+            }
+        }
+    }
+}
+
+object TimelineLayoutCalculator {
+    private const val MIN_GAP_UNITS = 0.68f
+    private const val LINEAR_CAP_UNITS = 2.4f
+    private const val MAX_GAP_UNITS = 3.6f
+    private const val SECONDS_PER_DAY = 86_400.0
+
+    fun computePositions(
+        records: List<TrackRecord>,
+        upcomingEpochDays: List<Long>
+    ): TimelinePositions {
+        if (records.isEmpty()) {
+            return TimelinePositions(emptyList(), emptyList())
+        }
+
+        val historyDeltaSeconds = (1 until records.size).map { idx ->
+            elapsedSecondsBetween(records[idx - 1], records[idx])
+        }
+
+        val lastRecord = records.last()
+        val futureDeltaSeconds = upcomingEpochDays.mapIndexed { idx, upcomingDay ->
+            val prevDay = if (idx == 0) lastRecord.epochDay else upcomingEpochDays[idx - 1]
+            ((upcomingDay - prevDay).coerceAtLeast(1L)) * SECONDS_PER_DAY
+        }
+
+        val allPositive = (historyDeltaSeconds + futureDeltaSeconds).filter { it > 0.0 }.sorted()
+        val referenceSeconds = when {
+            allPositive.isEmpty() -> SECONDS_PER_DAY
+            else -> allPositive[(allPositive.size - 1) / 2]
+        }.coerceAtLeast(1.0)
+
+        fun toGapUnits(deltaSec: Double): Float {
+            if (deltaSec <= 0.0) return MIN_GAP_UNITS
+            val ratio = (deltaSec / referenceSeconds).toFloat()
+            val compressed = if (ratio <= LINEAR_CAP_UNITS) {
+                ratio
+            } else {
+                LINEAR_CAP_UNITS + ln(1f + (ratio - LINEAR_CAP_UNITS)) * 0.5f
+            }
+            return compressed.coerceIn(MIN_GAP_UNITS, MAX_GAP_UNITS)
+        }
+
+        val historyPositions = FloatArray(records.size)
+        val latestIdx = records.lastIndex
+        historyPositions[latestIdx] = 0f
+        for (i in latestIdx - 1 downTo 0) {
+            historyPositions[i] = historyPositions[i + 1] - toGapUnits(historyDeltaSeconds[i])
+        }
+
+        val futurePositions = mutableListOf<Float>()
+        var cursor = 0f
+        futureDeltaSeconds.forEach { deltaSec ->
+            cursor += toGapUnits(deltaSec)
+            futurePositions.add(cursor)
+        }
+
+        return TimelinePositions(
+            historyPositions = historyPositions.toList(),
+            futurePositions = futurePositions
+        )
+    }
+
+    private fun elapsedSecondsBetween(earlier: TrackRecord, later: TrackRecord): Double {
+        if (earlier.timestampMillis > 0L && later.timestampMillis > earlier.timestampMillis) {
+            return (later.timestampMillis - earlier.timestampMillis) / 1000.0
+        }
+        val dayDiff = (later.epochDay - earlier.epochDay).coerceAtLeast(0L)
+        return dayDiff * SECONDS_PER_DAY
+    }
+}
 
 object TrackAnalyzer {
     const val MAX_UPCOMING_COUNT = 2

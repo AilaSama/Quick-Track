@@ -60,6 +60,10 @@ object ReleaseVersionParser {
         """v?(\d+)\.(\d+)\.(\d+)(?:[-._]?(alpha|beta|stable))?""",
         RegexOption.IGNORE_CASE
     )
+    private val ATOM_TAG_LINK_REGEX = Regex(
+        """/releases/tag/([^"'<\s]+)""",
+        RegexOption.IGNORE_CASE
+    )
 
     fun parse(raw: String, isPrereleaseHint: Boolean = false): SemanticVersion? {
         val match = VERSION_REGEX.find(raw.trim()) ?: return null
@@ -146,6 +150,50 @@ object ReleaseVersionParser {
 
         return best
     }
+
+    /**
+     * Parses GitHub's public `releases.atom` XML feed as a rate-limit-free fallback
+     * when `api.github.com` returns HTTP 403 on shared carrier/VPN IP addresses.
+     */
+    fun pickBestUpdateFromAtom(
+        atomXml: String,
+        repoOwner: String,
+        repoName: String,
+        currentVersionName: String,
+        selectedChannel: UpdateChannel
+    ): GitHubReleaseUpdate? {
+        val currentVersion = parse(currentVersionName) ?: return null
+        val seenTags = LinkedHashSet<String>()
+        ATOM_TAG_LINK_REGEX.findAll(atomXml).forEach { match ->
+            val tag = match.groupValues[1].trim()
+            if (tag.isNotEmpty()) {
+                seenTags.add(tag)
+            }
+        }
+
+        var best: GitHubReleaseUpdate? = null
+        seenTags.forEach { tagName ->
+            val parsedVersion = parse(tagName) ?: return@forEach
+            if (!matchesChannel(parsedVersion.channel, selectedChannel)) return@forEach
+            if (parsedVersion <= currentVersion) return@forEach
+
+            val assetName = formatApkFileName(tagName)
+            val downloadUrl =
+                "https://github.com/$repoOwner/$repoName/releases/download/$tagName/$assetName"
+            val candidate = GitHubReleaseUpdate(
+                tagName = tagName,
+                version = parsedVersion,
+                assetName = assetName,
+                downloadUrl = downloadUrl,
+                sizeBytes = -1L
+            )
+            if (best == null || candidate.version > best.version) {
+                best = candidate
+            }
+        }
+
+        return best
+    }
 }
 
 object GitHubUpdater {
@@ -153,9 +201,23 @@ object GitHubUpdater {
     private const val REPO_NAME = "Quick-Track"
     private const val RELEASES_API_URL =
         "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases?per_page=20"
+    private const val RELEASES_ATOM_URL =
+        "https://github.com/$REPO_OWNER/$REPO_NAME/releases.atom"
     private const val USER_AGENT = "QuickTrack-Android"
 
     fun checkForUpdate(
+        currentVersionName: String,
+        selectedChannel: UpdateChannel
+    ): Result<GitHubReleaseUpdate?> {
+        val apiResult = checkViaApi(currentVersionName, selectedChannel)
+        if (apiResult.isSuccess) return apiResult
+
+        // Fallback to github.com/releases.atom when api.github.com hits HTTP 403 rate limit
+        val atomResult = checkViaAtomFeed(currentVersionName, selectedChannel)
+        return if (atomResult.isSuccess) atomResult else apiResult
+    }
+
+    private fun checkViaApi(
         currentVersionName: String,
         selectedChannel: UpdateChannel
     ): Result<GitHubReleaseUpdate?> = runCatching {
@@ -181,6 +243,71 @@ object GitHubUpdater {
             connection.disconnect()
         }
     }
+
+    private fun checkViaAtomFeed(
+        currentVersionName: String,
+        selectedChannel: UpdateChannel
+    ): Result<GitHubReleaseUpdate?> = runCatching {
+        val connection = (URL(RELEASES_ATOM_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            instanceFollowRedirects = true
+            connectTimeout = 10_000
+            readTimeout = 12_000
+            setRequestProperty("Accept", "application/atom+xml, application/xml, text/xml")
+            setRequestProperty("User-Agent", USER_AGENT)
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                throw IOException("HTTP $code")
+            }
+            val xml = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val candidate = ReleaseVersionParser.pickBestUpdateFromAtom(
+                atomXml = xml,
+                repoOwner = REPO_OWNER,
+                repoName = REPO_NAME,
+                currentVersionName = currentVersionName,
+                selectedChannel = selectedChannel
+            ) ?: return@runCatching null
+
+            val probedSize = probeRemoteContentLength(candidate.downloadUrl)
+            if (probedSize > 0L) {
+                candidate.copy(sizeBytes = probedSize)
+            } else {
+                candidate
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun probeRemoteContentLength(initialUrl: String): Long = runCatching {
+        var currentUrl = initialUrl
+        repeat(5) {
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "HEAD"
+                instanceFollowRedirects = false
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                setRequestProperty("User-Agent", USER_AGENT)
+            }
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val next = conn.getHeaderField("Location")
+                    if (next.isNullOrBlank()) return@runCatching -1L
+                    currentUrl = next
+                } else if (code in 200..299) {
+                    return@runCatching conn.contentLengthLong
+                } else {
+                    return@runCatching -1L
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }
+        -1L
+    }.getOrDefault(-1L)
 
     fun downloadApk(
         context: Context,

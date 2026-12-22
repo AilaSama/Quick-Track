@@ -7,11 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag name (e.g. v0.6.0-alpha, v1.0.0-beta, v1.0.0-stable)"
+        description: "Release tag name (e.g. v1.0.0-stable, v0.9.0-beta, v0.9.0-alpha)"
         required: true
-        default: "v0.6.0-alpha"
+        default: "v1.0.0-stable"
       extra_files:
         description: "Optional space-separated extra repo files to include in release"
+        required: false
+        default: ""
+      release_notes:
+        description: "Optional markdown release notes (leave blank for alpha releases)"
         required: false
         default: ""
 
@@ -86,5 +90,6 @@ jobs:
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           name: Quick Track ${{ inputs.tag || github.ref_name }}
+          body: ${{ inputs.release_notes }}
           prerelease: ${{ steps.assets.outputs.prerelease == 'true' }}
           files: release_out/*

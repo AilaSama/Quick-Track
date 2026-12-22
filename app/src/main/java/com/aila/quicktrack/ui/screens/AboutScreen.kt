@@ -1,5 +1,8 @@
 package com.aila.quicktrack.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,7 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -49,6 +54,10 @@ import com.aila.quicktrack.data.GitHubReleaseUpdate
 import com.aila.quicktrack.data.UpdateChannel
 import com.aila.quicktrack.ui.i18n.LocalAppStrings
 
+private const val URL_PROJECT = "https://github.com/AilaSama/Quick-Track"
+private const val URL_AUTHOR = "https://github.com/AilaSama"
+private const val URL_FEEDBACK = "https://github.com/AilaSama/Quick-Track/issues"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(
@@ -73,7 +82,18 @@ fun AboutScreen(
     val versionName = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "0.8.1-alpha" }
+        }.getOrNull().orEmpty().ifBlank { "1.0.0-stable" }
+    }
+
+    fun openExternalUrl(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+        }
+        runCatching {
+            context.startActivity(intent)
+        }.onFailure {
+            Toast.makeText(context, strings.openLinkFailed, Toast.LENGTH_SHORT).show()
+        }
     }
 
     LaunchedEffect(autoCheckUpdates, updateChannel) {
@@ -119,11 +139,12 @@ fun AboutScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(
                         start = 16.dp,
                         end = 16.dp,
                         top = 20.dp,
-                        bottom = innerPadding.calculateBottomPadding() + 16.dp
+                        bottom = innerPadding.calculateBottomPadding() + 24.dp
                     ),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -308,6 +329,39 @@ fun AboutScreen(
                         )
                     }
                 }
+
+                // Card 4: External Links (View Project, About Author, Submit Feedback)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        AboutLinkRow(
+                            iconRes = R.drawable.ic_code,
+                            label = strings.aboutViewProject,
+                            onClick = { openExternalUrl(URL_PROJECT) }
+                        )
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest
+                        )
+                        AboutLinkRow(
+                            iconRes = R.drawable.ic_person,
+                            label = strings.aboutAuthor,
+                            onClick = { openExternalUrl(URL_AUTHOR) }
+                        )
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest
+                        )
+                        AboutLinkRow(
+                            iconRes = R.drawable.ic_feedback,
+                            label = strings.aboutSubmitFeedback,
+                            onClick = { openExternalUrl(URL_FEEDBACK) }
+                        )
+                    }
+                }
             }
         }
     }
@@ -331,6 +385,41 @@ fun AboutScreen(
                 onDismissUpdatePrompt()
                 onStartUpdateDownload(pendingUpdatePrompt)
             }
+        )
+    }
+}
+
+@Composable
+private fun AboutLinkRow(
+    @DrawableRes iconRes: Int,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            painter = painterResource(R.drawable.ic_open_in_new),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
         )
     }
 }

@@ -8,6 +8,14 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 import kotlin.math.roundToLong
 
+const val DEFAULT_TRACK_LIST_ID = "default"
+
+data class TrackList(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
 data class TrackRecord(
     val id: String = UUID.randomUUID().toString(),
     val epochDay: Long,
@@ -19,7 +27,10 @@ data class TrackItem(
     val name: String,
     val colorKey: String = TrackColorPreset.MONET.key,
     val createdAtMillis: Long = System.currentTimeMillis(),
-    val records: List<TrackRecord> = emptyList()
+    val records: List<TrackRecord> = emptyList(),
+    val listId: String = DEFAULT_TRACK_LIST_ID,
+    val isFavorite: Boolean = false,
+    val isPinned: Boolean = false
 )
 
 data class TrackPalette(

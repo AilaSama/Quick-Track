@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,10 +30,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.aila.quicktrack.data.AnimationSpeedConfig
 import com.aila.quicktrack.data.AppPreferencesStorage
+import com.aila.quicktrack.data.AppUpdateState
+import com.aila.quicktrack.data.GitHubUpdater
 import com.aila.quicktrack.data.TrackCsvCodec
 import com.aila.quicktrack.data.TrackCsvFileManager
 import com.aila.quicktrack.data.TrackStorage
+import com.aila.quicktrack.data.TrackWorkspaceData
+import com.aila.quicktrack.data.UpdateChannel
 import com.aila.quicktrack.model.TrackItem
+import com.aila.quicktrack.model.TrackList
 import com.aila.quicktrack.model.TrackRecord
 import com.aila.quicktrack.ui.i18n.LocalAppStrings
 import com.aila.quicktrack.ui.i18n.stringsFor
@@ -62,13 +68,87 @@ fun QuickTrackApp() {
     val storage = remember(context) { TrackStorage(context.applicationContext) }
     val prefsStorage = remember(context) { AppPreferencesStorage(context.applicationContext) }
 
-    var tracks by remember { mutableStateOf(storage.loadTracks()) }
+    var workspace by remember { mutableStateOf(storage.loadWorkspace()) }
     var undoneRecordsByTrack by remember { mutableStateOf<Map<String, List<TrackRecord>>>(emptyMap()) }
     var preferences by remember { mutableStateOf(prefsStorage.load()) }
     var today by remember { mutableStateOf(LocalDate.now()) }
+    var updateState by remember { mutableStateOf<AppUpdateState>(AppUpdateState.Idle) }
+
+    val currentVersionName = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty().ifBlank { "0.6.0-alpha" }
+    }
 
     val strings = remember(preferences.language) { stringsFor(preferences.language) }
     val animSpeed = preferences.animationSpeed
+
+    fun checkUpdates(channel: UpdateChannel = preferences.updateChannel) {
+        if (updateState is AppUpdateState.Downloading) return
+        updateState = AppUpdateState.Checking
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                GitHubUpdater.checkForUpdate(
+                    currentVersionName = currentVersionName,
+                    selectedChannel = channel
+                )
+            }
+            val found = result.getOrNull()
+            updateState = if (found != null) {
+                AppUpdateState.Available(found)
+            } else {
+                AppUpdateState.Idle
+            }
+        }
+    }
+
+    fun startUpdateDownload() {
+        val release = (updateState as? AppUpdateState.Available)?.release ?: return
+        val activeStrings = strings
+        updateState = AppUpdateState.Downloading(release, 0)
+        scope.launch {
+            val downloadResult = withContext(Dispatchers.IO) {
+                GitHubUpdater.downloadApk(
+                    context = context.applicationContext,
+                    release = release,
+                    onProgress = { percent ->
+                        scope.launch(Dispatchers.Main) {
+                            updateState = AppUpdateState.Downloading(release, percent)
+                        }
+                    }
+                )
+            }
+            downloadResult.onSuccess { apkFile ->
+                updateState = AppUpdateState.Available(release)
+                val launched = GitHubUpdater.launchApkInstaller(context, apkFile)
+                if (!launched) {
+                    Toast.makeText(
+                        context,
+                        activeStrings.updateInstallPermissionPrompt,
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }.onFailure { error ->
+                updateState = AppUpdateState.Available(release)
+                Toast.makeText(
+                    context,
+                    activeStrings.updateDownloadFailed(
+                        error.localizedMessage ?: activeStrings.unknownError
+                    ),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    // Automatically check for updates on launch when enabled
+    LaunchedEffect(preferences.autoCheckUpdates, preferences.updateChannel) {
+        if (preferences.autoCheckUpdates) {
+            checkUpdates(preferences.updateChannel)
+        } else if (updateState !is AppUpdateState.Downloading) {
+            updateState = AppUpdateState.Idle
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -80,16 +160,20 @@ fun QuickTrackApp() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    fun updateWorkspace(transform: (TrackWorkspaceData) -> TrackWorkspaceData) {
+        val updated = transform(workspace)
+        workspace = updated
+        storage.saveWorkspace(updated)
+    }
+
     fun updateTracks(transform: (List<TrackItem>) -> List<TrackItem>) {
-        val updated = transform(tracks)
-        tracks = updated
-        storage.saveTracks(updated)
+        updateWorkspace { current -> current.copy(tracks = transform(current.tracks)) }
     }
 
     val navController = rememberNavController()
 
     fun performExport() {
-        val snapshot = tracks
+        val snapshot = workspace.tracks
         val activeStrings = strings
         scope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -228,14 +312,20 @@ fun QuickTrackApp() {
             ) {
                 composable(Routes.HOME) {
                     HomeScreen(
-                        tracks = tracks,
+                        tracks = workspace.tracks,
+                        customLists = workspace.customLists,
                         today = today,
                         undoneRecordTrackIds = undoneRecordsByTrack
                             .filterValues { it.isNotEmpty() }
                             .keys,
-                        onCreateTrack = { name, colorKey ->
+                        onCreateTrack = { name, colorKey, listId, favorite ->
                             updateTracks { list ->
-                                list + TrackItem(name = name, colorKey = colorKey)
+                                list + TrackItem(
+                                    name = name,
+                                    colorKey = colorKey,
+                                    listId = listId,
+                                    isFavorite = favorite
+                                )
                             }
                         },
                         onUpdateTrack = { trackId, name, colorKey ->
@@ -267,8 +357,34 @@ fun QuickTrackApp() {
                                 }
                             }
                         },
+                        onToggleFavorite = { trackId ->
+                            updateTracks { list ->
+                                list.map { item ->
+                                    if (item.id == trackId) {
+                                        item.copy(isFavorite = !item.isFavorite)
+                                    } else {
+                                        item
+                                    }
+                                }
+                            }
+                        },
+                        onTogglePin = { trackId ->
+                            updateTracks { list ->
+                                val targetWasPinned = list.firstOrNull { it.id == trackId }?.isPinned == true
+                                list.map { item ->
+                                    if (item.id == trackId) {
+                                        item.copy(isPinned = !targetWasPinned)
+                                    } else if (!targetWasPinned && item.isPinned) {
+                                        // At most one card can be pinned at any time
+                                        item.copy(isPinned = false)
+                                    } else {
+                                        item
+                                    }
+                                }
+                            }
+                        },
                         onUndoLastResponse = { trackId ->
-                            val target = tracks.firstOrNull { it.id == trackId }
+                            val target = workspace.tracks.firstOrNull { it.id == trackId }
                             val removed = target?.records?.lastOrNull() ?: return@HomeScreen
                             val prevStack = undoneRecordsByTrack[trackId].orEmpty()
                             undoneRecordsByTrack = undoneRecordsByTrack + (trackId to (prevStack + removed))
@@ -314,9 +430,38 @@ fun QuickTrackApp() {
                                     list
                                 } else {
                                     val mutable = list.toMutableList()
-                                    mutable.add(originalIndex.coerceIn(0, mutable.size), track)
+                                    val restoredTrack = if (track.isPinned && list.any { it.isPinned }) {
+                                        track.copy(isPinned = false)
+                                    } else {
+                                        track
+                                    }
+                                    mutable.add(originalIndex.coerceIn(0, mutable.size), restoredTrack)
                                     mutable.toList()
                                 }
+                            }
+                        },
+                        onCreateList = { listName ->
+                            val newList = TrackList(name = listName)
+                            updateWorkspace { current ->
+                                current.copy(customLists = current.customLists + newList)
+                            }
+                            newList.id
+                        },
+                        onRenameList = { listId, newName ->
+                            updateWorkspace { current ->
+                                current.copy(
+                                    customLists = current.customLists.map { list ->
+                                        if (list.id == listId) list.copy(name = newName) else list
+                                    }
+                                )
+                            }
+                        },
+                        onDeleteList = { listId ->
+                            updateWorkspace { current ->
+                                current.copy(
+                                    customLists = current.customLists.filterNot { it.id == listId },
+                                    tracks = current.tracks.filterNot { it.listId == listId }
+                                )
                             }
                         },
                         onMenuClick = { navController.navigate(Routes.MENU) }
@@ -369,6 +514,19 @@ fun QuickTrackApp() {
 
                 composable(Routes.ABOUT) {
                     AboutScreen(
+                        autoCheckUpdates = preferences.autoCheckUpdates,
+                        updateChannel = preferences.updateChannel,
+                        updateState = updateState,
+                        onAutoCheckUpdatesChange = { enabled ->
+                            preferences = preferences.copy(autoCheckUpdates = enabled)
+                            prefsStorage.saveAutoCheckUpdates(enabled)
+                        },
+                        onUpdateChannelChange = { channel ->
+                            preferences = preferences.copy(updateChannel = channel)
+                            prefsStorage.saveUpdateChannel(channel)
+                        },
+                        onCheckUpdatesNow = { checkUpdates(preferences.updateChannel) },
+                        onStartUpdateDownload = { startUpdateDownload() },
                         onBackClick = { navController.popBackStack() }
                     )
                 }

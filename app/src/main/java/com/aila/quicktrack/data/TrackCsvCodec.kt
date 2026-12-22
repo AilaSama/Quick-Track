@@ -1,5 +1,6 @@
 package com.aila.quicktrack.data
 
+import com.aila.quicktrack.model.DEFAULT_TRACK_LIST_ID
 import com.aila.quicktrack.model.TrackColorPreset
 import com.aila.quicktrack.model.TrackItem
 import com.aila.quicktrack.model.TrackRecord
@@ -21,7 +22,10 @@ object TrackCsvCodec {
         "created_at_millis",
         "record_id",
         "record_date",
-        "record_timestamp_millis"
+        "record_timestamp_millis",
+        "list_id",
+        "is_favorite",
+        "is_pinned"
     )
 
     fun buildExportFileName(now: LocalDateTime = LocalDateTime.now()): String =
@@ -42,7 +46,10 @@ object TrackCsvCodec {
                             track.createdAtMillis.toString(),
                             "",
                             "",
-                            ""
+                            "",
+                            track.listId,
+                            track.isFavorite.toString(),
+                            track.isPinned.toString()
                         )
                     )
                 ).append("\r\n")
@@ -58,7 +65,10 @@ object TrackCsvCodec {
                                 track.createdAtMillis.toString(),
                                 record.id,
                                 dateStr,
-                                record.timestampMillis.toString()
+                                record.timestampMillis.toString(),
+                                track.listId,
+                                track.isFavorite.toString(),
+                                track.isPinned.toString()
                             )
                         )
                     ).append("\r\n")
@@ -83,6 +93,9 @@ object TrackCsvCodec {
         val recordIdIdx = headerRow.indexOf("record_id")
         val recordDateIdx = headerRow.indexOf("record_date")
         val recordTsIdx = headerRow.indexOf("record_timestamp_millis")
+        val listIdIdx = headerRow.indexOf("list_id")
+        val isFavoriteIdx = headerRow.indexOf("is_favorite")
+        val isPinnedIdx = headerRow.indexOf("is_pinned")
 
         if (trackNameIdx < 0) {
             throw IllegalArgumentException("CSV 表头缺少 track_name 列")
@@ -93,6 +106,9 @@ object TrackCsvCodec {
             val name: String,
             val colorKey: String,
             val createdAtMillis: Long,
+            val listId: String,
+            val isFavorite: Boolean,
+            val isPinned: Boolean,
             val records: MutableList<TrackRecord> = mutableListOf()
         )
 
@@ -111,13 +127,19 @@ object TrackCsvCodec {
             val groupKey = rawTrackId.ifEmpty { "name:$name" }
             val colorKey = TrackColorPreset.fromKey(col(colorKeyIdx)).key
             val createdAt = col(createdAtIdx).toLongOrNull() ?: nowMillis
+            val listId = col(listIdIdx).ifEmpty { DEFAULT_TRACK_LIST_ID }
+            val isFavorite = col(isFavoriteIdx).equals("true", ignoreCase = true)
+            val isPinned = col(isPinnedIdx).equals("true", ignoreCase = true)
 
             val builder = builders.getOrPut(groupKey) {
                 MutableTrackBuilder(
                     id = rawTrackId.ifEmpty { UUID.randomUUID().toString() },
                     name = name,
                     colorKey = colorKey,
-                    createdAtMillis = createdAt
+                    createdAtMillis = createdAt,
+                    listId = listId,
+                    isFavorite = isFavorite,
+                    isPinned = isPinned
                 )
             }
 
@@ -142,13 +164,19 @@ object TrackCsvCodec {
             throw IllegalArgumentException("未在 CSV 中找到有效的轨道数据")
         }
 
+        var pinnedSeen = false
         return builders.values.map { builder ->
+            val pinAllowed = builder.isPinned && !pinnedSeen
+            if (pinAllowed) pinnedSeen = true
             TrackItem(
                 id = builder.id,
                 name = builder.name,
                 colorKey = builder.colorKey,
                 createdAtMillis = builder.createdAtMillis,
-                records = deduplicateAndSortRecords(builder.records)
+                records = deduplicateAndSortRecords(builder.records),
+                listId = builder.listId,
+                isFavorite = builder.isFavorite,
+                isPinned = pinAllowed
             )
         }
     }
@@ -156,6 +184,8 @@ object TrackCsvCodec {
     fun mergeTracks(existing: List<TrackItem>, imported: List<TrackItem>): List<TrackItem> {
         val result = existing.toMutableList()
         val indexById = existing.mapIndexed { index, item -> item.id to index }.toMap().toMutableMap()
+        val alreadyHasPin = existing.any { it.isPinned }
+        var pinAssigned = alreadyHasPin
 
         imported.forEach { incoming ->
             val existingIdx = indexById[incoming.id]
@@ -164,12 +194,18 @@ object TrackCsvCodec {
                 result[existingIdx] = current.copy(
                     name = incoming.name,
                     colorKey = incoming.colorKey,
+                    isFavorite = current.isFavorite || incoming.isFavorite,
                     records = deduplicateAndSortRecords(current.records + incoming.records)
                 )
             } else {
+                val allowPin = incoming.isPinned && !pinAssigned
+                if (allowPin) pinAssigned = true
                 indexById[incoming.id] = result.size
                 result.add(
-                    incoming.copy(records = deduplicateAndSortRecords(incoming.records))
+                    incoming.copy(
+                        isPinned = allowPin,
+                        records = deduplicateAndSortRecords(incoming.records)
+                    )
                 )
             }
         }

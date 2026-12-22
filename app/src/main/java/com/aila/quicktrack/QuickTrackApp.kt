@@ -31,6 +31,7 @@ import androidx.navigation.compose.rememberNavController
 import com.aila.quicktrack.data.AnimationSpeedConfig
 import com.aila.quicktrack.data.AppPreferencesStorage
 import com.aila.quicktrack.data.AppUpdateState
+import com.aila.quicktrack.data.GitHubReleaseUpdate
 import com.aila.quicktrack.data.GitHubUpdater
 import com.aila.quicktrack.data.TrackCsvCodec
 import com.aila.quicktrack.data.TrackCsvFileManager
@@ -51,6 +52,7 @@ import com.aila.quicktrack.ui.theme.TimelineDisplayConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.LocalDate
 
 private object Routes {
@@ -74,18 +76,28 @@ fun QuickTrackApp() {
     var preferences by remember { mutableStateOf(prefsStorage.load()) }
     var today by remember { mutableStateOf(LocalDate.now()) }
     var updateState by remember { mutableStateOf<AppUpdateState>(AppUpdateState.Idle) }
+    var pendingUpdatePrompt by remember { mutableStateOf<GitHubReleaseUpdate?>(null) }
 
     val currentVersionName = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "0.7.0-alpha" }
+        }.getOrNull().orEmpty().ifBlank { "0.8.0-alpha" }
     }
 
     val strings = remember(preferences.language) { stringsFor(preferences.language) }
     val animSpeed = preferences.animationSpeed
 
-    fun checkUpdates(channel: UpdateChannel = preferences.updateChannel) {
-        if (updateState is AppUpdateState.Downloading) return
+    fun checkUpdates(
+        channel: UpdateChannel = preferences.updateChannel,
+        manual: Boolean = false
+    ) {
+        if (updateState is AppUpdateState.Downloading || updateState is AppUpdateState.Checking) {
+            return
+        }
+        val activeStrings = strings
+        if (manual) {
+            Toast.makeText(context, activeStrings.updateCheckingToast, Toast.LENGTH_SHORT).show()
+        }
         updateState = AppUpdateState.Checking
         scope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -94,17 +106,38 @@ fun QuickTrackApp() {
                     selectedChannel = channel
                 )
             }
-            val found = result.getOrNull()
-            updateState = if (found != null) {
-                AppUpdateState.Available(found)
-            } else {
-                AppUpdateState.Idle
+            result.onSuccess { found ->
+                if (found != null) {
+                    updateState = AppUpdateState.Available(found)
+                    if (manual) {
+                        pendingUpdatePrompt = found
+                    }
+                } else {
+                    updateState = AppUpdateState.Idle
+                    if (manual) {
+                        Toast.makeText(
+                            context,
+                            activeStrings.updateAlreadyLatestToast,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }.onFailure { error ->
+                updateState = AppUpdateState.Idle
+                if (manual) {
+                    Toast.makeText(
+                        context,
+                        activeStrings.updateCheckFailedToast(
+                            error.localizedMessage ?: activeStrings.unknownError
+                        ),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         }
     }
 
-    fun startUpdateDownload() {
-        val release = (updateState as? AppUpdateState.Available)?.release ?: return
+    fun startUpdateDownload(release: GitHubReleaseUpdate) {
         val activeStrings = strings
         updateState = AppUpdateState.Downloading(release, 0)
         scope.launch {
@@ -120,7 +153,7 @@ fun QuickTrackApp() {
                 )
             }
             downloadResult.onSuccess { apkFile ->
-                updateState = AppUpdateState.Available(release)
+                updateState = AppUpdateState.Downloaded(release, apkFile.absolutePath)
                 val launched = GitHubUpdater.launchApkInstaller(context, apkFile)
                 if (!launched) {
                     Toast.makeText(
@@ -142,11 +175,30 @@ fun QuickTrackApp() {
         }
     }
 
+    fun reopenInstaller(release: GitHubReleaseUpdate, apkFilePath: String) {
+        val activeStrings = strings
+        val apkFile = File(apkFilePath)
+        if (!apkFile.exists()) {
+            startUpdateDownload(release)
+            return
+        }
+        val launched = GitHubUpdater.launchApkInstaller(context, apkFile)
+        if (!launched) {
+            Toast.makeText(
+                context,
+                activeStrings.updateInstallPermissionPrompt,
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     // Automatically check for updates on launch when enabled
     LaunchedEffect(preferences.autoCheckUpdates, preferences.updateChannel) {
         if (preferences.autoCheckUpdates) {
-            checkUpdates(preferences.updateChannel)
-        } else if (updateState !is AppUpdateState.Downloading) {
+            checkUpdates(preferences.updateChannel, manual = false)
+        } else if (updateState !is AppUpdateState.Downloading &&
+            updateState !is AppUpdateState.Downloaded
+        ) {
             updateState = AppUpdateState.Idle
         }
     }
@@ -539,6 +591,8 @@ fun QuickTrackApp() {
                         autoCheckUpdates = preferences.autoCheckUpdates,
                         updateChannel = preferences.updateChannel,
                         updateState = updateState,
+                        pendingUpdatePrompt = pendingUpdatePrompt,
+                        onDismissUpdatePrompt = { pendingUpdatePrompt = null },
                         onAutoCheckUpdatesChange = { enabled ->
                             preferences = preferences.copy(autoCheckUpdates = enabled)
                             prefsStorage.saveAutoCheckUpdates(enabled)
@@ -546,9 +600,25 @@ fun QuickTrackApp() {
                         onUpdateChannelChange = { channel ->
                             preferences = preferences.copy(updateChannel = channel)
                             prefsStorage.saveUpdateChannel(channel)
+                            if (updateState !is AppUpdateState.Downloading) {
+                                updateState = AppUpdateState.Idle
+                            }
                         },
-                        onCheckUpdatesNow = { checkUpdates(preferences.updateChannel) },
-                        onStartUpdateDownload = { startUpdateDownload() },
+                        onSilentCheckUpdates = {
+                            checkUpdates(preferences.updateChannel, manual = false)
+                        },
+                        onManualCheckUpdates = {
+                            checkUpdates(preferences.updateChannel, manual = true)
+                        },
+                        onRequestUpdateDialog = { release ->
+                            pendingUpdatePrompt = release
+                        },
+                        onStartUpdateDownload = { release ->
+                            startUpdateDownload(release)
+                        },
+                        onReopenInstaller = { release, apkPath ->
+                            reopenInstaller(release, apkPath)
+                        },
                         onBackClick = { navController.popBackStack() }
                     )
                 }

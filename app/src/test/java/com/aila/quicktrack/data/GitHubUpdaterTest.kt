@@ -104,4 +104,56 @@ class GitHubUpdaterTest {
         )
         assertNull(upToDate)
     }
+
+    @Test
+    fun parsesAtomFeedFallbackAcrossChannels() {
+        val atomXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry>
+                <link rel="alternate" type="text/html" href="https://github.com/AilaSama/Quick-Track/releases/tag/v0.9.0-alpha"/>
+              </entry>
+              <entry>
+                <link rel="alternate" type="text/html" href="https://github.com/AilaSama/Quick-Track/releases/tag/v0.8.5-beta"/>
+              </entry>
+              <entry>
+                <link rel="alternate" type="text/html" href="https://github.com/AilaSama/Quick-Track/releases/tag/v0.8.2-stable"/>
+              </entry>
+            </feed>
+        """.trimIndent()
+
+        val alphaPick = ReleaseVersionParser.pickBestUpdateFromAtom(
+            atomXml = atomXml,
+            repoOwner = "AilaSama",
+            repoName = "Quick-Track",
+            currentVersionName = "0.8.1-alpha",
+            selectedChannel = UpdateChannel.ALPHA
+        )
+        assertNotNull(alphaPick)
+        assertEquals("v0.9.0-alpha", alphaPick!!.tagName)
+        assertEquals("QuickTrack-0.9.0-alpha.apk", alphaPick.assetName)
+        assertEquals("0.9.0-alpha.apk", alphaPick.displayVersionApkName)
+        assertEquals(
+            "https://github.com/AilaSama/Quick-Track/releases/download/v0.9.0-alpha/QuickTrack-0.9.0-alpha.apk",
+            alphaPick.downloadUrl
+        )
+
+        val betaPick = ReleaseVersionParser.pickBestUpdateFromAtom(
+            atomXml = atomXml,
+            repoOwner = "AilaSama",
+            repoName = "Quick-Track",
+            currentVersionName = "0.8.1-alpha",
+            selectedChannel = UpdateChannel.BETA
+        )
+        assertEquals("v0.8.5-beta", betaPick!!.tagName)
+
+        val stablePick = ReleaseVersionParser.pickBestUpdateFromAtom(
+            atomXml = atomXml,
+            repoOwner = "AilaSama",
+            repoName = "Quick-Track",
+            currentVersionName = "0.8.1-alpha",
+            selectedChannel = UpdateChannel.STABLE
+        )
+        assertEquals("v0.8.2-stable", stablePick!!.tagName)
+    }
 }

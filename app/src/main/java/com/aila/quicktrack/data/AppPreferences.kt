@@ -51,7 +51,7 @@ enum class UpdateChannel(val key: String, val rank: Int) {
 
     companion object {
         fun fromKey(key: String?): UpdateChannel =
-            entries.firstOrNull { it.key == key } ?: ALPHA
+            entries.firstOrNull { it.key == key } ?: STABLE
     }
 }
 
@@ -125,7 +125,7 @@ data class AppPreferences(
     val language: AppLanguage = AppLanguage.defaultForSystem(),
     val animationSpeed: Float = AnimationSpeedConfig.DEFAULT_SPEED,
     val autoCheckUpdates: Boolean = true,
-    val updateChannel: UpdateChannel = UpdateChannel.ALPHA,
+    val updateChannel: UpdateChannel = UpdateChannel.STABLE,
     val minTimeUnit: MinTimeUnit = MinTimeUnit.DAY,
     val timeFormatMode: TimeFormatMode = TimeFormatMode.HOUR_24,
     val barDensity: BarDensity = BarDensity.DEFAULT

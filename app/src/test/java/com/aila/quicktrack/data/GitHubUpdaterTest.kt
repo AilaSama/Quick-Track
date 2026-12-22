@@ -14,10 +14,14 @@ class GitHubUpdaterTest {
         val beta = ReleaseVersionParser.parse("v0.6.0-beta")!!
         val stable = ReleaseVersionParser.parse("v0.6.0-stable")!!
         val nextAlpha = ReleaseVersionParser.parse("v0.7.0-alpha")!!
+        val twoSegStable = ReleaseVersionParser.parse("v1.0-stable")!!
+        val threeSegStable = ReleaseVersionParser.parse("v1.0.0-stable")!!
 
         assertTrue(alpha < beta)
         assertTrue(beta < stable)
         assertTrue(stable < nextAlpha)
+        assertEquals(twoSegStable, threeSegStable)
+        assertTrue(ReleaseVersionParser.parse("0.8.1-alpha")!! < threeSegStable)
         assertEquals(UpdateChannel.STABLE, ReleaseVersionParser.parse("v1.0.0")!!.channel)
     }
 

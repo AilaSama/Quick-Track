@@ -81,7 +81,7 @@ fun QuickTrackApp() {
     val currentVersionName = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "0.8.1-alpha" }
+        }.getOrNull().orEmpty().ifBlank { "1.0.0-stable" }
     }
 
     val strings = remember(preferences.language) { stringsFor(preferences.language) }

@@ -57,7 +57,7 @@ sealed interface AppUpdateState {
 
 object ReleaseVersionParser {
     private val VERSION_REGEX = Regex(
-        """v?(\d+)\.(\d+)\.(\d+)(?:[-._]?(alpha|beta|stable))?""",
+        """v?(\d+)\.(\d+)(?:\.(\d+))?(?:[-._]?(alpha|beta|stable))?""",
         RegexOption.IGNORE_CASE
     )
     private val ATOM_TAG_LINK_REGEX = Regex(
@@ -69,7 +69,7 @@ object ReleaseVersionParser {
         val match = VERSION_REGEX.find(raw.trim()) ?: return null
         val major = match.groupValues[1].toIntOrNull() ?: return null
         val minor = match.groupValues[2].toIntOrNull() ?: return null
-        val patch = match.groupValues[3].toIntOrNull() ?: return null
+        val patch = match.groupValues[3].toIntOrNull() ?: 0
         val suffix = match.groupValues[4].lowercase()
         val channel = when (suffix) {
             "alpha" -> UpdateChannel.ALPHA

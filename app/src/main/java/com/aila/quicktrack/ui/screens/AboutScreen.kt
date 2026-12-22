@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.aila.quicktrack.R
 import com.aila.quicktrack.data.AppUpdateState
+import com.aila.quicktrack.data.GitHubReleaseUpdate
 import com.aila.quicktrack.data.UpdateChannel
 import com.aila.quicktrack.ui.i18n.LocalAppStrings
 
@@ -54,10 +55,15 @@ fun AboutScreen(
     autoCheckUpdates: Boolean,
     updateChannel: UpdateChannel,
     updateState: AppUpdateState,
+    pendingUpdatePrompt: GitHubReleaseUpdate?,
+    onDismissUpdatePrompt: () -> Unit,
     onAutoCheckUpdatesChange: (Boolean) -> Unit,
     onUpdateChannelChange: (UpdateChannel) -> Unit,
-    onCheckUpdatesNow: () -> Unit,
-    onStartUpdateDownload: () -> Unit,
+    onSilentCheckUpdates: () -> Unit,
+    onManualCheckUpdates: () -> Unit,
+    onRequestUpdateDialog: (GitHubReleaseUpdate) -> Unit,
+    onStartUpdateDownload: (GitHubReleaseUpdate) -> Unit,
+    onReopenInstaller: (GitHubReleaseUpdate, String) -> Unit,
     onBackClick: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -67,12 +73,12 @@ fun AboutScreen(
     val versionName = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "0.7.0-alpha" }
+        }.getOrNull().orEmpty().ifBlank { "0.8.0-alpha" }
     }
 
     LaunchedEffect(autoCheckUpdates, updateChannel) {
         if (autoCheckUpdates && updateState is AppUpdateState.Idle) {
-            onCheckUpdatesNow()
+            onSilentCheckUpdates()
         }
     }
 
@@ -234,17 +240,23 @@ fun AboutScreen(
                     color = MaterialTheme.colorScheme.surfaceContainerLow
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        val isUpdateAvailable = autoCheckUpdates &&
-                            updateState is AppUpdateState.Available
                         val downloadingState = updateState as? AppUpdateState.Downloading
+                        val downloadedState = updateState as? AppUpdateState.Downloaded
+                        val availableState = updateState as? AppUpdateState.Available
 
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable(enabled = downloadingState == null) {
                                     when {
-                                        isUpdateAvailable -> onStartUpdateDownload()
-                                        autoCheckUpdates -> onCheckUpdatesNow()
+                                        downloadedState != null -> onReopenInstaller(
+                                            downloadedState.release,
+                                            downloadedState.apkFilePath
+                                        )
+                                        availableState != null -> onRequestUpdateDialog(
+                                            availableState.release
+                                        )
+                                        else -> onManualCheckUpdates()
                                     }
                                 }
                                 .padding(horizontal = 20.dp, vertical = 16.dp),
@@ -259,29 +271,14 @@ fun AboutScreen(
 
                             when {
                                 downloadingState != null -> {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        LinearProgressIndicator(
-                                            progress = {
-                                                (downloadingState.progressPercent / 100f)
-                                                    .coerceIn(0f, 1f)
-                                            },
-                                            modifier = Modifier
-                                                .width(116.dp)
-                                                .height(6.dp),
-                                            strokeCap = StrokeCap.Round
-                                        )
-                                        Text(
-                                            text = "${downloadingState.progressPercent}%",
-                                            fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                    UpdateProgressIndicatorRow(percent = downloadingState.progressPercent)
                                 }
 
-                                isUpdateAvailable -> {
+                                downloadedState != null -> {
+                                    UpdateProgressIndicatorRow(percent = 100)
+                                }
+
+                                availableState != null -> {
                                     Text(
                                         text = strings.aboutNewVersionAvailable,
                                         style = MaterialTheme.typography.bodyMedium,
@@ -324,6 +321,97 @@ fun AboutScreen(
             },
             onDismiss = { showChannelDialog = false }
         )
+    }
+
+    if (pendingUpdatePrompt != null) {
+        NewVersionDownloadDialog(
+            release = pendingUpdatePrompt,
+            onDismiss = onDismissUpdatePrompt,
+            onConfirmDownload = {
+                onDismissUpdatePrompt()
+                onStartUpdateDownload(pendingUpdatePrompt)
+            }
+        )
+    }
+}
+
+@Composable
+private fun UpdateProgressIndicatorRow(percent: Int) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        LinearProgressIndicator(
+            progress = { (percent / 100f).coerceIn(0f, 1f) },
+            modifier = Modifier
+                .width(116.dp)
+                .height(6.dp),
+            strokeCap = StrokeCap.Round
+        )
+        Text(
+            text = "$percent%",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun NewVersionDownloadDialog(
+    release: GitHubReleaseUpdate,
+    onDismiss: () -> Unit,
+    onConfirmDownload: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val colorScheme = MaterialTheme.colorScheme
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            color = colorScheme.surfaceContainerHigh,
+            tonalElevation = 6.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 22.dp)
+            ) {
+                Text(
+                    text = strings.updateDialogTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = colorScheme.onSurface
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = strings.updateDialogMessage(release.displayVersionApkName),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(text = strings.actionCancel)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    TextButton(onClick = onConfirmDownload) {
+                        Text(
+                            text = strings.actionDownload,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

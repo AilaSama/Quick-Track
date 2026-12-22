@@ -33,13 +33,26 @@ data class GitHubReleaseUpdate(
     val assetName: String,
     val downloadUrl: String,
     val sizeBytes: Long
-)
+) {
+    val displayVersionApkName: String
+        get() {
+            val trimmed = assetName.trim()
+            return when {
+                trimmed.startsWith("QuickTrack-", ignoreCase = true) ->
+                    trimmed.substring("QuickTrack-".length)
+                trimmed.isNotEmpty() -> trimmed
+                else -> ReleaseVersionParser.formatApkFileName(tagName)
+                    .removePrefix("QuickTrack-")
+            }
+        }
+}
 
 sealed interface AppUpdateState {
     data object Idle : AppUpdateState
     data object Checking : AppUpdateState
     data class Available(val release: GitHubReleaseUpdate) : AppUpdateState
     data class Downloading(val release: GitHubReleaseUpdate, val progressPercent: Int) : AppUpdateState
+    data class Downloaded(val release: GitHubReleaseUpdate, val apkFilePath: String) : AppUpdateState
 }
 
 object ReleaseVersionParser {

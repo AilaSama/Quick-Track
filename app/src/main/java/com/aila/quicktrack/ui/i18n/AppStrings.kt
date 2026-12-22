@@ -81,6 +81,12 @@ data class AppStrings(
     val aboutNewVersionAvailable: String,
     val aboutVersionLabel: String,
     val aboutPackageLabel: String,
+    val updateCheckingToast: String,
+    val updateAlreadyLatestToast: String,
+    val updateCheckFailedToast: (String) -> String,
+    val updateDialogTitle: String,
+    val updateDialogMessage: (String) -> String,
+    val actionDownload: String,
     val updateDownloadFailed: (String) -> String,
     val updateInstallPermissionPrompt: String
 )
@@ -201,6 +207,12 @@ private val ChineseStrings = AppStrings(
     aboutNewVersionAvailable = "有新版本",
     aboutVersionLabel = "版本",
     aboutPackageLabel = "应用包名",
+    updateCheckingToast = "正在检测版本",
+    updateAlreadyLatestToast = "已是最新版本",
+    updateCheckFailedToast = { reason -> "检测版本失败：$reason" },
+    updateDialogTitle = "检测到新版本",
+    updateDialogMessage = { apkName -> "检测到新版本${apkName}，是否下载？" },
+    actionDownload = "下载",
     updateDownloadFailed = { reason -> "下载更新失败：$reason" },
     updateInstallPermissionPrompt = "请允许 Quick Track 安装未知应用后重试"
 )
@@ -323,6 +335,12 @@ private val EnglishStrings = AppStrings(
     aboutNewVersionAvailable = "New version",
     aboutVersionLabel = "Version",
     aboutPackageLabel = "Package",
+    updateCheckingToast = "Checking for updates...",
+    updateAlreadyLatestToast = "Already up to date",
+    updateCheckFailedToast = { reason -> "Update check failed: $reason" },
+    updateDialogTitle = "New version found",
+    updateDialogMessage = { apkName -> "New version $apkName is available. Download now?" },
+    actionDownload = "Download",
     updateDownloadFailed = { reason -> "Update download failed: $reason" },
     updateInstallPermissionPrompt = "Please allow Quick Track to install unknown apps and try again"
 )

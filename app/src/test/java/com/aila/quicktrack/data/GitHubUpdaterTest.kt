@@ -95,6 +95,7 @@ class GitHubUpdaterTest {
         )
         assertNotNull(alphaPick)
         assertEquals("v0.8.0-alpha", alphaPick!!.tagName)
+        assertEquals("0.8.0-alpha.apk", alphaPick.displayVersionApkName)
 
         val upToDate = ReleaseVersionParser.pickBestUpdate(
             releasesJson = releasesJson,

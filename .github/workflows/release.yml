@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag name (e.g. v0.3.0-alpha)"
+        description: "Release tag name (e.g. v0.6.0-alpha, v1.0.0-beta, v1.0.0-stable)"
         required: true
-        default: "v0.3.0-alpha"
+        default: "v0.6.0-alpha"
       extra_files:
         description: "Optional space-separated extra repo files to include in release"
         required: false
@@ -51,9 +51,30 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon
 
       - name: Prepare release assets
+        id: assets
         run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          CLEAN_TAG="${TAG#v}"
+          CLEAN_TAG="${CLEAN_TAG#V}"
+          case "$CLEAN_TAG" in
+            *-alpha|*-beta)
+              APK_NAME="QuickTrack-${CLEAN_TAG}.apk"
+              IS_PRERELEASE="true"
+              ;;
+            *-stable)
+              APK_NAME="QuickTrack-${CLEAN_TAG}.apk"
+              IS_PRERELEASE="false"
+              ;;
+            *)
+              APK_NAME="QuickTrack-${CLEAN_TAG}-stable.apk"
+              IS_PRERELEASE="false"
+              ;;
+          esac
+          echo "prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+
           mkdir -p release_out
-          cp app/build/outputs/apk/release/app-release.apk release_out/QuickTrack-release.apk
+          cp app/build/outputs/apk/release/app-release.apk "release_out/${APK_NAME}"
           if [ -n "${{ inputs.extra_files }}" ]; then
             for f in ${{ inputs.extra_files }}; do
               cp "$f" release_out/
@@ -65,5 +86,5 @@ jobs:
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           name: Quick Track ${{ inputs.tag || github.ref_name }}
-          prerelease: true
+          prerelease: ${{ steps.assets.outputs.prerelease == 'true' }}
           files: release_out/*

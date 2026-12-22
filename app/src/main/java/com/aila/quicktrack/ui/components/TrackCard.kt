@@ -12,6 +12,9 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,10 +58,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,6 +84,7 @@ import com.aila.quicktrack.model.TrackPalette
 import com.aila.quicktrack.ui.i18n.LocalAppStrings
 import com.aila.quicktrack.ui.theme.LocalAnimationSpeed
 import com.aila.quicktrack.ui.theme.LocalIsDarkTheme
+import com.aila.quicktrack.ui.util.DeviceHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -92,6 +96,8 @@ fun TrackCard(
     today: LocalDate,
     canRedoUndone: Boolean,
     onRespond: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onTogglePin: () -> Unit,
     onEdit: () -> Unit,
     onUndoLast: () -> Unit,
     onRedoUndone: () -> Unit,
@@ -102,7 +108,7 @@ fun TrackCard(
     val darkTheme = LocalIsDarkTheme.current
     val animSpeed = LocalAnimationSpeed.current
     val strings = LocalAppStrings.current
-    val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val density = LocalDensity.current
 
     val palette = remember(track.colorKey, colorScheme, darkTheme) {
@@ -114,6 +120,7 @@ fun TrackCard(
 
     var menuExpanded by remember { mutableStateOf(false) }
     var pressOffset by remember { mutableStateOf(Offset.Zero) }
+    val cardInteractionSource = remember { MutableInteractionSource() }
 
     val statusText = when (val days = analysis.daysSinceLastResponse) {
         null -> strings.lastResponseNever
@@ -126,10 +133,29 @@ fun TrackCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
+                .indication(
+                    interactionSource = cardInteractionSource,
+                    indication = ripple(
+                        bounded = true,
+                        color = palette.title
+                    )
+                )
                 .pointerInput(track.id) {
                     detectTapGestures(
+                        onPress = { offset ->
+                            val press = PressInteraction.Press(offset)
+                            cardInteractionSource.emit(press)
+                            val released = tryAwaitRelease()
+                            cardInteractionSource.emit(
+                                if (released) {
+                                    PressInteraction.Release(press)
+                                } else {
+                                    PressInteraction.Cancel(press)
+                                }
+                            )
+                        },
                         onLongPress = { offset ->
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            DeviceHaptics.vibrateLongPress(context)
                             pressOffset = offset
                             menuExpanded = true
                         }
@@ -147,23 +173,58 @@ fun TrackCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = track.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.subtitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = track.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.subtitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    if (track.isPinned) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_pin),
+                            contentDescription = strings.actionPin,
+                            modifier = Modifier.size(16.dp),
+                            tint = palette.barPrimary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onToggleFavorite),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (track.isFavorite) R.drawable.ic_star_filled
+                                else R.drawable.ic_star_outline
+                            ),
+                            contentDescription = strings.favoriteDesc,
+                            modifier = Modifier.size(20.dp),
+                            tint = if (track.isFavorite) palette.barPrimary else palette.subtitle
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -256,6 +317,15 @@ fun TrackCard(
                     Column(
                         modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
                     ) {
+                        TrackContextMenuItem(
+                            iconRes = R.drawable.ic_pin,
+                            label = if (track.isPinned) strings.actionUnpin else strings.actionPin,
+                            tint = if (track.isPinned) colorScheme.primary else colorScheme.onSurface,
+                            onClick = {
+                                menuExpanded = false
+                                onTogglePin()
+                            }
+                        )
                         TrackContextMenuItem(
                             iconRes = R.drawable.ic_edit,
                             label = strings.actionEdit,

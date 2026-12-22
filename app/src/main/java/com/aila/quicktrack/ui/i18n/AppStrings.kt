@@ -3,6 +3,7 @@ package com.aila.quicktrack.ui.i18n
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.aila.quicktrack.data.AppColorScheme
 import com.aila.quicktrack.data.AppLanguage
+import com.aila.quicktrack.data.UpdateChannel
 
 data class AppStrings(
     val appName: String,
@@ -15,6 +16,14 @@ data class AppStrings(
     val menuAbout: String,
     val createFirstTrack: String,
     val createTrackFab: String,
+    val defaultTrackListName: String,
+    val newTrackListTab: String,
+    val dialogNewTrackListTitle: String,
+    val dialogRenameTrackListTitle: String,
+    val dialogTrackListPlaceholder: String,
+    val deleteListConfirmMessage: (String) -> String,
+    val emptyStarredMessage: String,
+    val favoriteDesc: String,
     val dialogNameTrackTitle: String,
     val dialogEditTrackTitle: String,
     val dialogTrackNamePlaceholder: String,
@@ -22,6 +31,8 @@ data class AppStrings(
     val actionConfirm: String,
     val actionDone: String,
     val actionRespond: String,
+    val actionPin: String,
+    val actionUnpin: String,
     val actionEdit: String,
     val actionUndoLast: String,
     val actionRedoUndone: String,
@@ -53,8 +64,15 @@ data class AppStrings(
     val storagePermissionDenied: String,
     val invalidCsvFormat: String,
     val aboutDescription: String,
+    val aboutCheckUpdatesTitle: String,
+    val aboutUpdateChannelTitle: String,
+    val channelName: (UpdateChannel) -> String,
+    val channelDescription: (UpdateChannel) -> String,
+    val aboutNewVersionAvailable: String,
     val aboutVersionLabel: String,
-    val aboutPackageLabel: String
+    val aboutPackageLabel: String,
+    val updateDownloadFailed: (String) -> String,
+    val updateInstallPermissionPrompt: String
 )
 
 private val ChineseStrings = AppStrings(
@@ -68,6 +86,14 @@ private val ChineseStrings = AppStrings(
     menuAbout = "关于",
     createFirstTrack = "新建一个轨道",
     createTrackFab = "新建轨道",
+    defaultTrackListName = "我的轨道",
+    newTrackListTab = "新建轨道列表",
+    dialogNewTrackListTitle = "新建轨道列表",
+    dialogRenameTrackListTitle = "重命名轨道列表",
+    dialogTrackListPlaceholder = "例如：生活、健康、工作",
+    deleteListConfirmMessage = { name -> "此操作将删除列表“$name”及其中的轨道，是否继续？" },
+    emptyStarredMessage = "暂无收藏的轨道，点击卡片右上角星标即可收藏",
+    favoriteDesc = "收藏",
     dialogNameTrackTitle = "命名此轨道",
     dialogEditTrackTitle = "编辑此轨道",
     dialogTrackNamePlaceholder = "例如：洗澡、买奶茶、洗床单",
@@ -75,6 +101,8 @@ private val ChineseStrings = AppStrings(
     actionConfirm = "确认",
     actionDone = "完成",
     actionRespond = "响应",
+    actionPin = "置顶",
+    actionUnpin = "取消置顶",
     actionEdit = "编辑轨道",
     actionUndoLast = "撤销上次响应",
     actionRedoUndone = "恢复撤销的响应",
@@ -117,8 +145,27 @@ private val ChineseStrings = AppStrings(
     storagePermissionDenied = "未授予存储写入权限",
     invalidCsvFormat = "格式无效",
     aboutDescription = "记录固定周期发生的日常事件，用直观的时间轨道与周期预测帮助你轻松回溯每一次响应。",
+    aboutCheckUpdatesTitle = "检测更新",
+    aboutUpdateChannelTitle = "更新渠道",
+    channelName = { channel ->
+        when (channel) {
+            UpdateChannel.STABLE -> "Stable"
+            UpdateChannel.BETA -> "Beta"
+            UpdateChannel.ALPHA -> "Alpha"
+        }
+    },
+    channelDescription = { channel ->
+        when (channel) {
+            UpdateChannel.STABLE -> "稳定版本，适合绝大多数人"
+            UpdateChannel.BETA -> "测试版本，可能存在问题"
+            UpdateChannel.ALPHA -> "初始版本，包含功能更新"
+        }
+    },
+    aboutNewVersionAvailable = "有新版本",
     aboutVersionLabel = "版本",
-    aboutPackageLabel = "应用包名"
+    aboutPackageLabel = "应用包名",
+    updateDownloadFailed = { reason -> "下载更新失败：$reason" },
+    updateInstallPermissionPrompt = "请允许 Quick Track 安装未知应用后重试"
 )
 
 private val EnglishStrings = AppStrings(
@@ -132,6 +179,14 @@ private val EnglishStrings = AppStrings(
     menuAbout = "About",
     createFirstTrack = "Create a track",
     createTrackFab = "New track",
+    defaultTrackListName = "My Tracks",
+    newTrackListTab = "New list",
+    dialogNewTrackListTitle = "New track list",
+    dialogRenameTrackListTitle = "Rename track list",
+    dialogTrackListPlaceholder = "e.g. Life, Health, Work",
+    deleteListConfirmMessage = { name -> "Delete list \"$name\" and all tracks inside it?" },
+    emptyStarredMessage = "No starred tracks yet. Tap the star icon on any card to favorite it.",
+    favoriteDesc = "Favorite",
     dialogNameTrackTitle = "Name this track",
     dialogEditTrackTitle = "Edit track",
     dialogTrackNamePlaceholder = "e.g. Shower, Milk tea, Laundry",
@@ -139,6 +194,8 @@ private val EnglishStrings = AppStrings(
     actionConfirm = "Confirm",
     actionDone = "Done",
     actionRespond = "Respond",
+    actionPin = "Pin to top",
+    actionUnpin = "Unpin",
     actionEdit = "Edit track",
     actionUndoLast = "Undo last response",
     actionRedoUndone = "Restore undone response",
@@ -183,8 +240,27 @@ private val EnglishStrings = AppStrings(
     storagePermissionDenied = "Storage write permission denied",
     invalidCsvFormat = "Invalid CSV format",
     aboutDescription = "Track recurring everyday events with an interactive timeline and smart cycle prediction so you never forget when you last did them.",
+    aboutCheckUpdatesTitle = "Check for updates",
+    aboutUpdateChannelTitle = "Update channel",
+    channelName = { channel ->
+        when (channel) {
+            UpdateChannel.STABLE -> "Stable"
+            UpdateChannel.BETA -> "Beta"
+            UpdateChannel.ALPHA -> "Alpha"
+        }
+    },
+    channelDescription = { channel ->
+        when (channel) {
+            UpdateChannel.STABLE -> "Stable releases, recommended for most users"
+            UpdateChannel.BETA -> "Testing builds, may contain issues"
+            UpdateChannel.ALPHA -> "Early builds with latest feature updates"
+        }
+    },
+    aboutNewVersionAvailable = "New version",
     aboutVersionLabel = "Version",
-    aboutPackageLabel = "Package"
+    aboutPackageLabel = "Package",
+    updateDownloadFailed = { reason -> "Update download failed: $reason" },
+    updateInstallPermissionPrompt = "Please allow Quick Track to install unknown apps and try again"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

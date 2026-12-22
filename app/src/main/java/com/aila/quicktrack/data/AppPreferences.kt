@@ -44,6 +44,17 @@ enum class AppLanguage(val key: String) {
     }
 }
 
+enum class UpdateChannel(val key: String, val rank: Int) {
+    STABLE("STABLE", 2),
+    BETA("BETA", 1),
+    ALPHA("ALPHA", 0);
+
+    companion object {
+        fun fromKey(key: String?): UpdateChannel =
+            entries.firstOrNull { it.key == key } ?: ALPHA
+    }
+}
+
 object AnimationSpeedConfig {
     const val MIN_SPEED = 0.6f
     const val MAX_SPEED = 1.4f
@@ -77,7 +88,9 @@ data class AppPreferences(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val colorScheme: AppColorScheme = AppColorScheme.DEVICE_DYNAMIC,
     val language: AppLanguage = AppLanguage.defaultForSystem(),
-    val animationSpeed: Float = AnimationSpeedConfig.DEFAULT_SPEED
+    val animationSpeed: Float = AnimationSpeedConfig.DEFAULT_SPEED,
+    val autoCheckUpdates: Boolean = true,
+    val updateChannel: UpdateChannel = UpdateChannel.ALPHA
 )
 
 class AppPreferencesStorage(context: Context) {
@@ -88,11 +101,15 @@ class AppPreferencesStorage(context: Context) {
         val colorKey = prefs.getString(KEY_COLOR_SCHEME, null)
         val langKey = prefs.getString(KEY_LANGUAGE, null)
         val animSpeed = prefs.getFloat(KEY_ANIMATION_SPEED, AnimationSpeedConfig.DEFAULT_SPEED)
+        val autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
+        val updateChannelKey = prefs.getString(KEY_UPDATE_CHANNEL, null)
         return AppPreferences(
             themeMode = AppThemeMode.fromKey(themeKey),
             colorScheme = AppColorScheme.fromKey(colorKey),
             language = AppLanguage.fromKey(langKey),
-            animationSpeed = AnimationSpeedConfig.snap(animSpeed)
+            animationSpeed = AnimationSpeedConfig.snap(animSpeed),
+            autoCheckUpdates = autoCheckUpdates,
+            updateChannel = UpdateChannel.fromKey(updateChannelKey)
         )
     }
 
@@ -112,11 +129,21 @@ class AppPreferencesStorage(context: Context) {
         prefs.edit().putFloat(KEY_ANIMATION_SPEED, AnimationSpeedConfig.snap(speed)).apply()
     }
 
+    fun saveAutoCheckUpdates(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, enabled).apply()
+    }
+
+    fun saveUpdateChannel(channel: UpdateChannel) {
+        prefs.edit().putString(KEY_UPDATE_CHANNEL, channel.key).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "quick_track_prefs"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_COLOR_SCHEME = "color_scheme"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_ANIMATION_SPEED = "animation_speed"
+        private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
+        private const val KEY_UPDATE_CHANNEL = "update_channel"
     }
 }

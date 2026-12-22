@@ -55,6 +55,41 @@ enum class UpdateChannel(val key: String, val rank: Int) {
     }
 }
 
+enum class MinTimeUnit(val key: String, val showsTimeBelowBar: Boolean) {
+    YEAR("YEAR", false),
+    MONTH("MONTH", false),
+    DAY("DAY", false),
+    HOUR("HOUR", true),
+    MINUTE("MINUTE", true),
+    SECOND("SECOND", true);
+
+    companion object {
+        fun fromKey(key: String?): MinTimeUnit =
+            entries.firstOrNull { it.key == key } ?: DAY
+    }
+}
+
+enum class TimeFormatMode(val key: String) {
+    HOUR_24("HOUR_24"),
+    HOUR_12("HOUR_12");
+
+    companion object {
+        fun fromKey(key: String?): TimeFormatMode =
+            entries.firstOrNull { it.key == key } ?: HOUR_24
+    }
+}
+
+enum class BarDensity(val key: String, val visibleBarCount: Int) {
+    SPARSE("SPARSE", 5),
+    DEFAULT("DEFAULT", 7),
+    DENSE("DENSE", 9);
+
+    companion object {
+        fun fromKey(key: String?): BarDensity =
+            entries.firstOrNull { it.key == key } ?: DEFAULT
+    }
+}
+
 object AnimationSpeedConfig {
     const val MIN_SPEED = 0.6f
     const val MAX_SPEED = 1.4f
@@ -90,7 +125,10 @@ data class AppPreferences(
     val language: AppLanguage = AppLanguage.defaultForSystem(),
     val animationSpeed: Float = AnimationSpeedConfig.DEFAULT_SPEED,
     val autoCheckUpdates: Boolean = true,
-    val updateChannel: UpdateChannel = UpdateChannel.ALPHA
+    val updateChannel: UpdateChannel = UpdateChannel.ALPHA,
+    val minTimeUnit: MinTimeUnit = MinTimeUnit.DAY,
+    val timeFormatMode: TimeFormatMode = TimeFormatMode.HOUR_24,
+    val barDensity: BarDensity = BarDensity.DEFAULT
 )
 
 class AppPreferencesStorage(context: Context) {
@@ -103,13 +141,19 @@ class AppPreferencesStorage(context: Context) {
         val animSpeed = prefs.getFloat(KEY_ANIMATION_SPEED, AnimationSpeedConfig.DEFAULT_SPEED)
         val autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
         val updateChannelKey = prefs.getString(KEY_UPDATE_CHANNEL, null)
+        val minTimeUnitKey = prefs.getString(KEY_MIN_TIME_UNIT, null)
+        val timeFormatKey = prefs.getString(KEY_TIME_FORMAT_MODE, null)
+        val barDensityKey = prefs.getString(KEY_BAR_DENSITY, null)
         return AppPreferences(
             themeMode = AppThemeMode.fromKey(themeKey),
             colorScheme = AppColorScheme.fromKey(colorKey),
             language = AppLanguage.fromKey(langKey),
             animationSpeed = AnimationSpeedConfig.snap(animSpeed),
             autoCheckUpdates = autoCheckUpdates,
-            updateChannel = UpdateChannel.fromKey(updateChannelKey)
+            updateChannel = UpdateChannel.fromKey(updateChannelKey),
+            minTimeUnit = MinTimeUnit.fromKey(minTimeUnitKey),
+            timeFormatMode = TimeFormatMode.fromKey(timeFormatKey),
+            barDensity = BarDensity.fromKey(barDensityKey)
         )
     }
 
@@ -137,6 +181,18 @@ class AppPreferencesStorage(context: Context) {
         prefs.edit().putString(KEY_UPDATE_CHANNEL, channel.key).apply()
     }
 
+    fun saveMinTimeUnit(unit: MinTimeUnit) {
+        prefs.edit().putString(KEY_MIN_TIME_UNIT, unit.key).apply()
+    }
+
+    fun saveTimeFormatMode(mode: TimeFormatMode) {
+        prefs.edit().putString(KEY_TIME_FORMAT_MODE, mode.key).apply()
+    }
+
+    fun saveBarDensity(density: BarDensity) {
+        prefs.edit().putString(KEY_BAR_DENSITY, density.key).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "quick_track_prefs"
         private const val KEY_THEME_MODE = "theme_mode"
@@ -145,5 +201,8 @@ class AppPreferencesStorage(context: Context) {
         private const val KEY_ANIMATION_SPEED = "animation_speed"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
         private const val KEY_UPDATE_CHANNEL = "update_channel"
+        private const val KEY_MIN_TIME_UNIT = "min_time_unit"
+        private const val KEY_TIME_FORMAT_MODE = "time_format_mode"
+        private const val KEY_BAR_DENSITY = "bar_density"
     }
 }

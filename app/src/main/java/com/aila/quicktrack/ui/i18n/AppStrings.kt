@@ -3,6 +3,9 @@ package com.aila.quicktrack.ui.i18n
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.aila.quicktrack.data.AppColorScheme
 import com.aila.quicktrack.data.AppLanguage
+import com.aila.quicktrack.data.BarDensity
+import com.aila.quicktrack.data.MinTimeUnit
+import com.aila.quicktrack.data.TimeFormatMode
 import com.aila.quicktrack.data.UpdateChannel
 
 data class AppStrings(
@@ -21,6 +24,7 @@ data class AppStrings(
     val dialogNewTrackListTitle: String,
     val dialogRenameTrackListTitle: String,
     val dialogTrackListPlaceholder: String,
+    val actionDeleteList: String,
     val deleteListConfirmMessage: (String) -> String,
     val emptyStarredMessage: String,
     val favoriteDesc: String,
@@ -49,6 +53,12 @@ data class AppStrings(
     val dialogChooseColorSchemeTitle: String,
     val settingsLanguageTitle: String,
     val settingsAnimationSpeedTitle: String,
+    val settingsMinTimeUnitTitle: String,
+    val minTimeUnitLabel: (MinTimeUnit) -> String,
+    val settingsTimeFormatTitle: String,
+    val timeFormatLabel: (TimeFormatMode) -> String,
+    val settingsBarDensityTitle: String,
+    val barDensityLabel: (BarDensity) -> String,
     val themeSystem: String,
     val themeLight: String,
     val themeDark: String,
@@ -91,6 +101,7 @@ private val ChineseStrings = AppStrings(
     dialogNewTrackListTitle = "新建轨道列表",
     dialogRenameTrackListTitle = "重命名轨道列表",
     dialogTrackListPlaceholder = "例如：生活、健康、工作",
+    actionDeleteList = "删除轨道列表",
     deleteListConfirmMessage = { name -> "此操作将删除列表“$name”及其中的轨道，是否继续？" },
     emptyStarredMessage = "暂无收藏的轨道，点击卡片右上角星标即可收藏",
     favoriteDesc = "收藏",
@@ -119,6 +130,32 @@ private val ChineseStrings = AppStrings(
     dialogChooseColorSchemeTitle = "选择配色",
     settingsLanguageTitle = "语言",
     settingsAnimationSpeedTitle = "动画速率",
+    settingsMinTimeUnitTitle = "显示的最小单位",
+    minTimeUnitLabel = { unit ->
+        when (unit) {
+            MinTimeUnit.YEAR -> "年"
+            MinTimeUnit.MONTH -> "月"
+            MinTimeUnit.DAY -> "日"
+            MinTimeUnit.HOUR -> "小时"
+            MinTimeUnit.MINUTE -> "分钟"
+            MinTimeUnit.SECOND -> "秒"
+        }
+    },
+    settingsTimeFormatTitle = "时间显示方式",
+    timeFormatLabel = { mode ->
+        when (mode) {
+            TimeFormatMode.HOUR_24 -> "24小时制"
+            TimeFormatMode.HOUR_12 -> "12小时制"
+        }
+    },
+    settingsBarDensityTitle = "响应柱密度",
+    barDensityLabel = { density ->
+        when (density) {
+            BarDensity.SPARSE -> "更疏"
+            BarDensity.DEFAULT -> "默认"
+            BarDensity.DENSE -> "更密"
+        }
+    },
     themeSystem = "跟随系统",
     themeLight = "浅色",
     themeDark = "深色",
@@ -184,6 +221,7 @@ private val EnglishStrings = AppStrings(
     dialogNewTrackListTitle = "New track list",
     dialogRenameTrackListTitle = "Rename track list",
     dialogTrackListPlaceholder = "e.g. Life, Health, Work",
+    actionDeleteList = "Delete list",
     deleteListConfirmMessage = { name -> "Delete list \"$name\" and all tracks inside it?" },
     emptyStarredMessage = "No starred tracks yet. Tap the star icon on any card to favorite it.",
     favoriteDesc = "Favorite",
@@ -214,6 +252,32 @@ private val EnglishStrings = AppStrings(
     dialogChooseColorSchemeTitle = "Choose color palette",
     settingsLanguageTitle = "Language",
     settingsAnimationSpeedTitle = "Animation speed",
+    settingsMinTimeUnitTitle = "Minimum display unit",
+    minTimeUnitLabel = { unit ->
+        when (unit) {
+            MinTimeUnit.YEAR -> "Year"
+            MinTimeUnit.MONTH -> "Month"
+            MinTimeUnit.DAY -> "Day"
+            MinTimeUnit.HOUR -> "Hour"
+            MinTimeUnit.MINUTE -> "Minute"
+            MinTimeUnit.SECOND -> "Second"
+        }
+    },
+    settingsTimeFormatTitle = "Time display format",
+    timeFormatLabel = { mode ->
+        when (mode) {
+            TimeFormatMode.HOUR_24 -> "24-hour"
+            TimeFormatMode.HOUR_12 -> "12-hour"
+        }
+    },
+    settingsBarDensityTitle = "Bar density",
+    barDensityLabel = { density ->
+        when (density) {
+            BarDensity.SPARSE -> "Sparse"
+            BarDensity.DEFAULT -> "Default"
+            BarDensity.DENSE -> "Dense"
+        }
+    },
     themeSystem = "Follow system",
     themeLight = "Light",
     themeDark = "Dark",

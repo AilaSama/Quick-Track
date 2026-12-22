@@ -16,8 +16,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +57,9 @@ import com.aila.quicktrack.data.AnimationSpeedConfig
 import com.aila.quicktrack.data.AppColorScheme
 import com.aila.quicktrack.data.AppLanguage
 import com.aila.quicktrack.data.AppThemeMode
+import com.aila.quicktrack.data.BarDensity
+import com.aila.quicktrack.data.MinTimeUnit
+import com.aila.quicktrack.data.TimeFormatMode
 import com.aila.quicktrack.ui.i18n.LocalAppStrings
 import com.aila.quicktrack.ui.theme.LocalIsDarkTheme
 import com.aila.quicktrack.ui.theme.resolveAppColorScheme
@@ -64,10 +71,16 @@ fun SettingsScreen(
     colorSchemePreset: AppColorScheme,
     language: AppLanguage,
     animationSpeed: Float,
+    minTimeUnit: MinTimeUnit,
+    timeFormatMode: TimeFormatMode,
+    barDensity: BarDensity,
     onThemeModeChange: (AppThemeMode) -> Unit,
     onColorSchemeChange: (AppColorScheme) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onAnimationSpeedChange: (Float) -> Unit,
+    onMinTimeUnitChange: (MinTimeUnit) -> Unit,
+    onTimeFormatModeChange: (TimeFormatMode) -> Unit,
+    onBarDensityChange: (BarDensity) -> Unit,
     onBackClick: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -125,13 +138,16 @@ fun SettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(
                         start = 16.dp,
                         end = 16.dp,
                         top = 20.dp,
-                        bottom = innerPadding.calculateBottomPadding() + 16.dp
-                    )
+                        bottom = innerPadding.calculateBottomPadding() + 24.dp
+                    ),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                // Appearance & General Card
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
@@ -169,6 +185,42 @@ fun SettingsScreen(
                                     onAnimationSpeedChange(next)
                                 }
                             }
+                        )
+                    }
+                }
+
+                // Timeline & Time Display Card (expandable dropdowns on the right)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SettingDropdownRow(
+                            iconRes = R.drawable.ic_calendar,
+                            title = strings.settingsMinTimeUnitTitle,
+                            selected = minTimeUnit,
+                            options = MinTimeUnit.entries,
+                            labelFor = strings.minTimeUnitLabel,
+                            onSelect = onMinTimeUnitChange
+                        )
+                        SettingRowDivider()
+                        SettingDropdownRow(
+                            iconRes = R.drawable.ic_schedule,
+                            title = strings.settingsTimeFormatTitle,
+                            selected = timeFormatMode,
+                            options = TimeFormatMode.entries,
+                            labelFor = strings.timeFormatLabel,
+                            onSelect = onTimeFormatModeChange
+                        )
+                        SettingRowDivider()
+                        SettingDropdownRow(
+                            iconRes = R.drawable.ic_bar_density,
+                            title = strings.settingsBarDensityTitle,
+                            selected = barDensity,
+                            options = BarDensity.entries,
+                            labelFor = strings.barDensityLabel,
+                            onSelect = onBarDensityChange
                         )
                     }
                 }
@@ -265,6 +317,110 @@ private fun SettingOptionRow(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+    }
+}
+
+@Composable
+private fun <T> SettingDropdownRow(
+    @DrawableRes iconRes: Int,
+    title: String,
+    selected: T,
+    options: List<T>,
+    labelFor: (T) -> String,
+    onSelect: (T) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val colorScheme = MaterialTheme.colorScheme
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 70.dp)
+            .clickable { expanded = true }
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+            tint = colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.width(16.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Box {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { expanded = true }
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = labelFor(selected),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_drop_down),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                shape = RoundedCornerShape(20.dp),
+                containerColor = colorScheme.surfaceContainerHigh
+            ) {
+                options.forEach { option ->
+                    val isSelected = option == selected
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = labelFor(option),
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) colorScheme.primary else colorScheme.onSurface
+                            )
+                        },
+                        trailingIcon = if (isSelected) {
+                            {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_check),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = colorScheme.primary
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelect(option)
+                        }
+                    )
+                }
+            }
         }
     }
 }
@@ -426,21 +582,18 @@ private fun MonetSwatchItem(
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                // Top semicircle: primaryContainer
                 drawArc(
                     color = topColor,
                     startAngle = 180f,
                     sweepAngle = 180f,
                     useCenter = true
                 )
-                // Bottom-left quadrant: primary
                 drawArc(
                     color = bottomLeftColor,
                     startAngle = 90f,
                     sweepAngle = 90f,
                     useCenter = true
                 )
-                // Bottom-right quadrant: secondary
                 drawArc(
                     color = bottomRightColor,
                     startAngle = 0f,

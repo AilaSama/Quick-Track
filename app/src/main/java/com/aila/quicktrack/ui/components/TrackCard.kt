@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -76,6 +77,9 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.aila.quicktrack.R
 import com.aila.quicktrack.data.AnimationSpeedConfig
+import com.aila.quicktrack.data.BarDensity
+import com.aila.quicktrack.model.TimelineLayoutCalculator
+import com.aila.quicktrack.model.TimelineTimeFormatter
 import com.aila.quicktrack.model.TrackAnalysis
 import com.aila.quicktrack.model.TrackAnalyzer
 import com.aila.quicktrack.model.TrackColorPreset
@@ -84,6 +88,8 @@ import com.aila.quicktrack.model.TrackPalette
 import com.aila.quicktrack.ui.i18n.LocalAppStrings
 import com.aila.quicktrack.ui.theme.LocalAnimationSpeed
 import com.aila.quicktrack.ui.theme.LocalIsDarkTheme
+import com.aila.quicktrack.ui.theme.LocalTimelineConfig
+import com.aila.quicktrack.ui.theme.TimelineDisplayConfig
 import com.aila.quicktrack.ui.util.DeviceHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -107,6 +113,7 @@ fun TrackCard(
     val colorScheme = MaterialTheme.colorScheme
     val darkTheme = LocalIsDarkTheme.current
     val animSpeed = LocalAnimationSpeed.current
+    val timelineConfig = LocalTimelineConfig.current
     val strings = LocalAppStrings.current
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -233,7 +240,8 @@ fun TrackCard(
                     track = track,
                     analysis = analysis,
                     palette = palette,
-                    animSpeed = animSpeed
+                    animSpeed = animSpeed,
+                    config = timelineConfig
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -439,29 +447,32 @@ private fun TrackContextMenuItem(
     }
 }
 
-private const val CENTER_X_FRACTION = 0.54f
-private const val SLOT_SPACING_FRACTION = 0.23f
-
 @Composable
 private fun TrackTimeline(
     track: TrackItem,
     analysis: TrackAnalysis,
     palette: TrackPalette,
-    animSpeed: Float
+    animSpeed: Float,
+    config: TimelineDisplayConfig
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
 
     val historyCount = track.records.size
     val futureCount = analysis.upcomingEpochDays.size
+    val visibleCount = config.barDensity.visibleBarCount
+    val showBottomTime = config.minTimeUnit.showsTimeBelowBar
+    val timelineHeightDp = if (showBottomTime) 114.dp else 98.dp
+    val lineCenterYDp = 58.dp
 
-    // Positive scrollSlots moves older history rightwards into view;
-    // negative scrollSlots moves the 2nd upcoming bar leftwards into view.
-    // Initial scrollSlots = 0f shows at most 4 bars: 3 history (-2, -1, 0) and 1 future (+1).
-    val maxScrollSlots = (historyCount - 3).coerceAtLeast(0).toFloat()
-    val minScrollSlots = -(futureCount - 1).coerceAtLeast(0).toFloat()
+    val positions = remember(track.records, analysis.upcomingEpochDays) {
+        TimelineLayoutCalculator.computePositions(
+            records = track.records,
+            upcomingEpochDays = analysis.upcomingEpochDays
+        )
+    }
 
-    val scrollSlots = remember(track.id) { Animatable(0f) }
+    val scrollUnits = remember(track.id) { Animatable(0f) }
     val shiftAnim = remember(track.id) { Animatable(0f) }
     val newBarScale = remember(track.id) { Animatable(1f) }
     val futureReveal = remember(track.id) { Animatable(1f) }
@@ -482,7 +493,7 @@ private fun TrackTimeline(
 
         if (added) {
             launch {
-                scrollSlots.animateTo(
+                scrollUnits.animateTo(
                     targetValue = 0f,
                     animationSpec = tween(
                         durationMillis = AnimationSpeedConfig.scaledDuration(280, animSpeed),
@@ -542,20 +553,12 @@ private fun TrackTimeline(
             }
         } else if (removed) {
             launch {
-                scrollSlots.animateTo(
-                    targetValue = 0f.coerceIn(minScrollSlots, maxScrollSlots),
+                scrollUnits.animateTo(
+                    targetValue = 0f,
                     animationSpec = tween(
                         durationMillis = AnimationSpeedConfig.scaledDuration(260, animSpeed),
                         easing = FastOutSlowInEasing
                     )
-                )
-            }
-        } else {
-            val clamped = scrollSlots.value.coerceIn(minScrollSlots, maxScrollSlots)
-            if (clamped != scrollSlots.value) {
-                scrollSlots.animateTo(
-                    clamped,
-                    tween(AnimationSpeedConfig.scaledDuration(200, animSpeed))
                 )
             }
         }
@@ -564,28 +567,71 @@ private fun TrackTimeline(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(98.dp)
+            .height(timelineHeightDp)
             .clipToBounds()
     ) {
         val widthPx = with(density) { maxWidth.toPx() }
-        val centerX = widthPx * CENTER_X_FRACTION
-        val slotSpacingPx = (widthPx * SLOT_SPACING_FRACTION).coerceAtLeast(1f)
-        val lineCenterYDp = 58.dp
+        val unitSlotPx = (widthPx / visibleCount.toFloat()).coerceAtLeast(1f)
+
+        // Anchor the latest response bar near center for brand-new tracks,
+        // and position cleanly for 5 / 7 / 9 visible bars (leaving 1 future bar on right)
+        // once history accumulates or predictions appear.
+        val centerX = when {
+            historyCount <= 1 && futureCount == 0 -> widthPx * 0.50f
+            historyCount == 2 && futureCount == 0 -> widthPx * 0.58f
+            futureCount > 0 -> widthPx - (1.5f * unitSlotPx)
+            else -> widthPx - (0.85f * unitSlotPx)
+        }
+
+        val leftBoundUnits = -(centerX - 0.5f * unitSlotPx) / unitSlotPx
+        val rightBoundUnits = (widthPx - centerX - 0.5f * unitSlotPx) / unitSlotPx
+
+        val minPosUnits = positions.historyPositions.minOrNull() ?: 0f
+        val maxPosUnits = positions.futurePositions.maxOrNull() ?: 0f
+
+        val maxScrollUnits = (leftBoundUnits - minPosUnits).coerceAtLeast(0f)
+        val minScrollUnits = (rightBoundUnits - maxPosUnits).coerceAtMost(0f)
+
+        LaunchedEffect(minScrollUnits, maxScrollUnits) {
+            val clamped = scrollUnits.value.coerceIn(minScrollUnits, maxScrollUnits)
+            if (clamped != scrollUnits.value) {
+                scrollUnits.animateTo(
+                    clamped,
+                    tween(AnimationSpeedConfig.scaledDuration(200, animSpeed))
+                )
+            }
+        }
+
         val lineHeightDp = 8.dp
-        val barContainerWidthDp = 56.dp
+        val barContainerWidthDp = when {
+            showBottomTime -> 66.dp
+            config.barDensity == BarDensity.DENSE -> 46.dp
+            else -> 54.dp
+        }
         val halfBarContainerPx = with(density) { (barContainerWidthDp / 2).toPx() }
 
-        val currentMinScroll by rememberUpdatedState(minScrollSlots)
-        val currentMaxScroll by rememberUpdatedState(maxScrollSlots)
-        val currentSlotSpacing by rememberUpdatedState(slotSpacingPx)
+        val focalBarWidthDp = when (config.barDensity) {
+            BarDensity.SPARSE -> 15.dp
+            BarDensity.DEFAULT -> 13.dp
+            BarDensity.DENSE -> 11.dp
+        }
+        val secondaryBarWidthDp = when (config.barDensity) {
+            BarDensity.SPARSE -> 9.dp
+            BarDensity.DEFAULT -> 8.dp
+            BarDensity.DENSE -> 7.dp
+        }
+
+        val currentMinScroll by rememberUpdatedState(minScrollUnits)
+        val currentMaxScroll by rememberUpdatedState(maxScrollUnits)
+        val currentUnitSlotPx by rememberUpdatedState(unitSlotPx)
         val currentAnimSpeed by rememberUpdatedState(animSpeed)
 
         val draggableState = rememberDraggableState { deltaPx ->
-            val next = scrollSlots.value + (deltaPx / currentSlotSpacing)
-            val overscrollMin = currentMinScroll - 0.18f
-            val overscrollMax = currentMaxScroll + 0.18f
+            val next = scrollUnits.value + (deltaPx / currentUnitSlotPx)
+            val overscrollMin = currentMinScroll - 0.22f
+            val overscrollMax = currentMaxScroll + 0.22f
             scope.launch {
-                scrollSlots.snapTo(next.coerceIn(overscrollMin, overscrollMax))
+                scrollUnits.snapTo(next.coerceIn(overscrollMin, overscrollMax))
             }
         }
 
@@ -595,11 +641,11 @@ private fun TrackTimeline(
                 .draggable(
                     state = draggableState,
                     orientation = Orientation.Horizontal,
-                    enabled = maxScrollSlots > 0f || minScrollSlots < 0f,
+                    enabled = maxScrollUnits > 0f || minScrollUnits < 0f,
                     onDragStopped = {
-                        val target = scrollSlots.value.coerceIn(minScrollSlots, maxScrollSlots)
+                        val target = scrollUnits.value.coerceIn(currentMinScroll, currentMaxScroll)
                         scope.launch {
-                            scrollSlots.animateTo(
+                            scrollUnits.animateTo(
                                 targetValue = target,
                                 animationSpec = spring(
                                     dampingRatio = Spring.DampingRatioNoBouncy,
@@ -625,20 +671,25 @@ private fun TrackTimeline(
 
             val latestIndex = historyCount - 1
             val currentShift = shiftAnim.value
-            val currentScroll = scrollSlots.value
+            val currentScroll = scrollUnits.value
+            val latestGapUnits = if (positions.historyPositions.size >= 2) {
+                -positions.historyPositions[latestIndex - 1]
+            } else {
+                1f
+            }
 
             // History bars (oldest -> newest)
             track.records.forEachIndexed { index, record ->
                 val isLatest = index == latestIndex
                 val isJustDemoted = index == latestIndex - 1 && currentShift > 0f
 
-                val baseSlot = (index - latestIndex).toFloat()
-                val visualSlot = if (isLatest) {
+                val basePos = positions.historyPositions.getOrElse(index) { 0f }
+                val visualPos = if (isLatest) {
                     currentScroll
                 } else {
-                    baseSlot + currentShift + currentScroll
+                    basePos + (latestGapUnits * currentShift) + currentScroll
                 }
-                val xPx = centerX + visualSlot * slotSpacingPx
+                val xPx = centerX + visualPos * unitSlotPx
 
                 if (xPx >= -halfBarContainerPx && xPx <= widthPx + halfBarContainerPx) {
                     val emphasis = when {
@@ -647,16 +698,30 @@ private fun TrackTimeline(
                         else -> 0f
                     }
                     val scale = if (isLatest) newBarScale.value else 1f
+                    val topLabel = TimelineTimeFormatter.formatTopLabel(
+                        epochDay = record.epochDay,
+                        unit = config.minTimeUnit
+                    )
+                    val bottomLabel = TimelineTimeFormatter.formatBottomLabel(
+                        timestampMillis = record.timestampMillis,
+                        unit = config.minTimeUnit,
+                        timeFormatMode = config.timeFormatMode,
+                        language = config.language
+                    )
 
                     TimelineBarNode(
-                        dateText = TrackAnalyzer.formatShortDate(record.epochDay),
+                        topLabel = topLabel,
+                        bottomLabel = bottomLabel,
                         emphasis = emphasis,
                         scaleYFactor = scale,
                         alphaFactor = scale.coerceIn(0f, 1f),
                         centerXPx = xPx,
                         halfContainerPx = halfBarContainerPx,
                         containerWidthDp = barContainerWidthDp,
+                        timelineHeightDp = timelineHeightDp,
                         lineCenterYDp = lineCenterYDp,
+                        focalBarWidthDp = focalBarWidthDp,
+                        secondaryBarWidthDp = secondaryBarWidthDp,
                         palette = palette
                     )
                 }
@@ -665,38 +730,53 @@ private fun TrackTimeline(
             // Old future bar vanishing when the user responds
             val vanishingDay = vanishingUpcomingDay
             if (vanishingDay != null && vanishingFutureAlpha.value > 0.01f) {
-                val vanishSlot = 1f + currentScroll
-                val xPx = centerX + vanishSlot * slotSpacingPx
+                val vanishPos = (positions.futurePositions.firstOrNull() ?: 1f) + currentScroll
+                val xPx = centerX + vanishPos * unitSlotPx
                 if (xPx >= -halfBarContainerPx && xPx <= widthPx + halfBarContainerPx) {
                     TimelineBarNode(
-                        dateText = TrackAnalyzer.formatShortDate(vanishingDay),
+                        topLabel = TimelineTimeFormatter.formatTopLabel(
+                            epochDay = vanishingDay,
+                            unit = config.minTimeUnit
+                        ),
+                        bottomLabel = null,
                         emphasis = 0f,
                         scaleYFactor = vanishingFutureAlpha.value,
                         alphaFactor = vanishingFutureAlpha.value,
                         centerXPx = xPx,
                         halfContainerPx = halfBarContainerPx,
                         containerWidthDp = barContainerWidthDp,
+                        timelineHeightDp = timelineHeightDp,
                         lineCenterYDp = lineCenterYDp,
+                        focalBarWidthDp = focalBarWidthDp,
+                        secondaryBarWidthDp = secondaryBarWidthDp,
                         palette = palette
                     )
                 }
             }
 
-            // Upcoming predicted bars (up to 2), same size & lighter color as left history bars
+            // Upcoming predicted bars (up to 2), opaque solid color matching past bars
             analysis.upcomingEpochDays.forEachIndexed { futureIdx, epochDay ->
-                val visualSlot = (futureIdx + 1).toFloat() + currentScroll
-                val xPx = centerX + visualSlot * slotSpacingPx
+                val basePos = positions.futurePositions.getOrElse(futureIdx) { (futureIdx + 1).toFloat() }
+                val visualPos = basePos + currentScroll
+                val xPx = centerX + visualPos * unitSlotPx
                 if (xPx >= -halfBarContainerPx && xPx <= widthPx + halfBarContainerPx) {
                     val reveal = futureReveal.value
                     TimelineBarNode(
-                        dateText = TrackAnalyzer.formatShortDate(epochDay),
+                        topLabel = TimelineTimeFormatter.formatTopLabel(
+                            epochDay = epochDay,
+                            unit = config.minTimeUnit
+                        ),
+                        bottomLabel = null,
                         emphasis = 0f,
                         scaleYFactor = lerp(0.65f, 1f, reveal),
                         alphaFactor = reveal,
                         centerXPx = xPx,
                         halfContainerPx = halfBarContainerPx,
                         containerWidthDp = barContainerWidthDp,
+                        timelineHeightDp = timelineHeightDp,
                         lineCenterYDp = lineCenterYDp,
+                        focalBarWidthDp = focalBarWidthDp,
+                        secondaryBarWidthDp = secondaryBarWidthDp,
                         palette = palette
                     )
                 }
@@ -707,24 +787,30 @@ private fun TrackTimeline(
 
 @Composable
 private fun TimelineBarNode(
-    dateText: String,
+    topLabel: String,
+    bottomLabel: String?,
     emphasis: Float,
     scaleYFactor: Float,
     alphaFactor: Float,
     centerXPx: Float,
     halfContainerPx: Float,
-    containerWidthDp: androidx.compose.ui.unit.Dp,
-    lineCenterYDp: androidx.compose.ui.unit.Dp,
+    containerWidthDp: Dp,
+    timelineHeightDp: Dp,
+    lineCenterYDp: Dp,
+    focalBarWidthDp: Dp,
+    secondaryBarWidthDp: Dp,
     palette: TrackPalette
 ) {
-    val barWidthDp = lerp(9.dp.value, 16.dp.value, emphasis).dp
-    val barHeightDp = lerp(42.dp.value, 62.dp.value, emphasis).dp
+    val barWidthDp = lerp(secondaryBarWidthDp.value, focalBarWidthDp.value, emphasis).dp
+    val barHeightDp = lerp(42.dp.value, 60.dp.value, emphasis).dp
     val cornerDp = lerp(3.dp.value, 4.dp.value, emphasis).dp
     val barColor: Color = lerp(palette.barSecondary, palette.barPrimary, emphasis)
 
     val barTopDp = lineCenterYDp - (barHeightDp / 2)
+    val barBottomDp = barTopDp + barHeightDp
     val labelHeightDp = 16.dp
-    val labelTopDp = (barTopDp - labelHeightDp - 3.dp).coerceAtLeast(0.dp)
+    val topLabelTopDp = (barTopDp - labelHeightDp - 3.dp).coerceAtLeast(0.dp)
+    val bottomLabelTopDp = (barBottomDp + 3.dp).coerceAtMost(timelineHeightDp - labelHeightDp)
 
     Box(
         modifier = Modifier
@@ -735,28 +821,29 @@ private fun TimelineBarNode(
                 )
             }
             .width(containerWidthDp)
-            .height(98.dp)
+            .height(timelineHeightDp)
             .alpha(alphaFactor)
     ) {
-        // Gray date label above the bar
+        // Gray date/period label above the bar
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset(y = labelTopDp)
+                .offset(y = topLabelTopDp)
                 .height(labelHeightDp),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = dateText,
-                fontSize = if (emphasis > 0.5f) 11.sp else 10.sp,
+                text = topLabel,
+                fontSize = if (emphasis > 0.5f) 10.5.sp else 9.5.sp,
                 lineHeight = 12.sp,
                 fontWeight = if (emphasis > 0.5f) FontWeight.Medium else FontWeight.Normal,
                 color = palette.dateLabel,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
         }
 
-        // Vertical bar intersecting the horizontal track line
+        // Opaque vertical bar intersecting the horizontal track line cleanly
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -769,5 +856,26 @@ private fun TimelineBarNode(
                 .clip(RoundedCornerShape(cornerDp))
                 .background(barColor)
         )
+
+        // Optional gray time label below the bar (when MinTimeUnit < DAY)
+        if (bottomLabel != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset(y = bottomLabelTopDp)
+                    .height(labelHeightDp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = bottomLabel,
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
+                    fontWeight = if (emphasis > 0.5f) FontWeight.Medium else FontWeight.Normal,
+                    color = palette.dateLabel,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
     }
 }

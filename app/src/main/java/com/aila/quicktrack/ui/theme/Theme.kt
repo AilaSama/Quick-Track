@@ -21,10 +21,22 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.aila.quicktrack.data.AnimationSpeedConfig
 import com.aila.quicktrack.data.AppColorScheme
+import com.aila.quicktrack.data.AppLanguage
 import com.aila.quicktrack.data.AppThemeMode
+import com.aila.quicktrack.data.BarDensity
+import com.aila.quicktrack.data.MinTimeUnit
+import com.aila.quicktrack.data.TimeFormatMode
+
+data class TimelineDisplayConfig(
+    val minTimeUnit: MinTimeUnit = MinTimeUnit.DAY,
+    val timeFormatMode: TimeFormatMode = TimeFormatMode.HOUR_24,
+    val barDensity: BarDensity = BarDensity.DEFAULT,
+    val language: AppLanguage = AppLanguage.ZH
+)
 
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
 val LocalAnimationSpeed = staticCompositionLocalOf { AnimationSpeedConfig.DEFAULT_SPEED }
+val LocalTimelineConfig = staticCompositionLocalOf { TimelineDisplayConfig() }
 
 private val VioletDarkScheme = darkColorScheme(
     primary = Color(0xFFD0BCFF),
@@ -360,6 +372,7 @@ fun QuickTrackTheme(
     themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     appColorScheme: AppColorScheme = AppColorScheme.DEVICE_DYNAMIC,
     animationSpeed: Float = AnimationSpeedConfig.DEFAULT_SPEED,
+    timelineConfig: TimelineDisplayConfig = TimelineDisplayConfig(),
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -388,7 +401,8 @@ fun QuickTrackTheme(
 
     CompositionLocalProvider(
         LocalIsDarkTheme provides darkTheme,
-        LocalAnimationSpeed provides AnimationSpeedConfig.snap(animationSpeed)
+        LocalAnimationSpeed provides AnimationSpeedConfig.snap(animationSpeed),
+        LocalTimelineConfig provides timelineConfig
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

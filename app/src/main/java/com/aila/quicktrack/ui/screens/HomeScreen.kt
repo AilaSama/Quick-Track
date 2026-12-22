@@ -608,7 +608,9 @@ private fun TrackListTabBar(
 
                 DropdownMenu(
                     expanded = tabMenuExpanded,
-                    onDismissRequest = { tabMenuExpanded = false }
+                    onDismissRequest = { tabMenuExpanded = false },
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = colorScheme.surfaceContainerHigh
                 ) {
                     DropdownMenuItem(
                         text = { Text(text = strings.dialogRenameTrackListTitle) },
@@ -624,11 +626,17 @@ private fun TrackListTabBar(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text(text = strings.actionDelete) },
+                        text = {
+                            Text(
+                                text = strings.actionDeleteList,
+                                color = colorScheme.error
+                            )
+                        },
                         leadingIcon = {
                             Icon(
                                 painter = painterResource(R.drawable.ic_delete),
-                                contentDescription = null
+                                contentDescription = null,
+                                tint = colorScheme.error
                             )
                         },
                         onClick = {

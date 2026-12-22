@@ -47,6 +47,7 @@ import com.aila.quicktrack.ui.screens.HomeScreen
 import com.aila.quicktrack.ui.screens.MenuScreen
 import com.aila.quicktrack.ui.screens.SettingsScreen
 import com.aila.quicktrack.ui.theme.QuickTrackTheme
+import com.aila.quicktrack.ui.theme.TimelineDisplayConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,7 +78,7 @@ fun QuickTrackApp() {
     val currentVersionName = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "0.6.0-alpha" }
+        }.getOrNull().orEmpty().ifBlank { "0.7.0-alpha" }
     }
 
     val strings = remember(preferences.language) { stringsFor(preferences.language) }
@@ -256,7 +257,13 @@ fun QuickTrackApp() {
     QuickTrackTheme(
         themeMode = preferences.themeMode,
         appColorScheme = preferences.colorScheme,
-        animationSpeed = animSpeed
+        animationSpeed = animSpeed,
+        timelineConfig = TimelineDisplayConfig(
+            minTimeUnit = preferences.minTimeUnit,
+            timeFormatMode = preferences.timeFormatMode,
+            barDensity = preferences.barDensity,
+            language = preferences.language
+        )
     ) {
         CompositionLocalProvider(LocalAppStrings provides strings) {
             val enterDuration = AnimationSpeedConfig.scaledDuration(300, animSpeed)
@@ -491,6 +498,9 @@ fun QuickTrackApp() {
                         colorSchemePreset = preferences.colorScheme,
                         language = preferences.language,
                         animationSpeed = preferences.animationSpeed,
+                        minTimeUnit = preferences.minTimeUnit,
+                        timeFormatMode = preferences.timeFormatMode,
+                        barDensity = preferences.barDensity,
                         onThemeModeChange = { mode ->
                             preferences = preferences.copy(themeMode = mode)
                             prefsStorage.saveThemeMode(mode)
@@ -507,6 +517,18 @@ fun QuickTrackApp() {
                             val snapped = AnimationSpeedConfig.snap(speed)
                             preferences = preferences.copy(animationSpeed = snapped)
                             prefsStorage.saveAnimationSpeed(snapped)
+                        },
+                        onMinTimeUnitChange = { unit ->
+                            preferences = preferences.copy(minTimeUnit = unit)
+                            prefsStorage.saveMinTimeUnit(unit)
+                        },
+                        onTimeFormatModeChange = { mode ->
+                            preferences = preferences.copy(timeFormatMode = mode)
+                            prefsStorage.saveTimeFormatMode(mode)
+                        },
+                        onBarDensityChange = { density ->
+                            preferences = preferences.copy(barDensity = density)
+                            prefsStorage.saveBarDensity(density)
                         },
                         onBackClick = { navController.popBackStack() }
                     )

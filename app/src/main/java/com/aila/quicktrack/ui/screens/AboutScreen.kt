@@ -82,7 +82,7 @@ fun AboutScreen(
     val versionName = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "1.0.0-stable" }
+        }.getOrNull().orEmpty().ifBlank { "1.1.0-stable" }
     }
 
     fun openExternalUrl(url: String) {

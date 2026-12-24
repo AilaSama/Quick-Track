@@ -103,6 +103,7 @@ fun HomeScreen(
     tracks: List<TrackItem>,
     customLists: List<TrackList>,
     today: LocalDate,
+    nowMillis: Long,
     undoneRecordTrackIds: Set<String>,
     onCreateTrack: (name: String, colorKey: String, listId: String, favorite: Boolean) -> Unit,
     onUpdateTrack: (trackId: String, name: String, colorKey: String) -> Unit,
@@ -387,6 +388,7 @@ fun HomeScreen(
                                 TrackCard(
                                     track = track,
                                     today = today,
+                                    nowMillis = nowMillis,
                                     canRedoUndone = track.id in undoneRecordTrackIds,
                                     onRespond = { onRespondTrack(track.id) },
                                     onToggleFavorite = { onToggleFavorite(track.id) },

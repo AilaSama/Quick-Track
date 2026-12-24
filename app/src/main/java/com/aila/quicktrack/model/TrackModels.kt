@@ -9,6 +9,8 @@ import com.aila.quicktrack.data.TimeFormatMode
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -423,10 +425,141 @@ data class TimelinePositions(
     val futurePositions: List<Float>
 )
 
+data class TimelineBarBucket(
+    val bucketIndex: Long,
+    val records: List<TrackRecord>,
+    val representativeEpochDay: Long,
+    val representativeTimestampMillis: Long
+) {
+    val count: Int get() = records.size
+    val key: String get() = "bucket-$bucketIndex"
+}
+
+data class TimelineBucketLayout(
+    val buckets: List<TimelineBarBucket>,
+    val historyPositions: List<Float>,
+    val futurePositions: List<Float>
+)
+
 object TimelineTimeFormatter {
     private val MONTH_DAY_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("M/d")
     private val YEAR_MONTH_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy/M")
     private val YEAR_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy")
+
+    fun recordZonedDateTime(
+        record: TrackRecord,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): ZonedDateTime = if (record.timestampMillis > 0L) {
+        Instant.ofEpochMilli(record.timestampMillis).atZone(zoneId)
+    } else {
+        LocalDate.ofEpochDay(record.epochDay).atStartOfDay(zoneId)
+    }
+
+    fun effectiveTimestampMillis(
+        record: TrackRecord,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Long = if (record.timestampMillis > 0L) {
+        record.timestampMillis
+    } else {
+        LocalDate.ofEpochDay(record.epochDay).atStartOfDay(zoneId).toInstant().toEpochMilli()
+    }
+
+    fun bucketIndexForRecord(
+        record: TrackRecord,
+        unit: MinTimeUnit,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Long = when (unit) {
+        MinTimeUnit.YEAR -> LocalDate.ofEpochDay(record.epochDay).year.toLong()
+        MinTimeUnit.MONTH -> {
+            val d = LocalDate.ofEpochDay(record.epochDay)
+            d.year.toLong() * 12L + (d.monthValue - 1).toLong()
+        }
+        MinTimeUnit.DAY -> record.epochDay
+        MinTimeUnit.HOUR -> Math.floorDiv(
+            recordZonedDateTime(record, zoneId).toLocalDateTime().toEpochSecond(ZoneOffset.UTC),
+            3600L
+        )
+        MinTimeUnit.MINUTE -> Math.floorDiv(
+            recordZonedDateTime(record, zoneId).toLocalDateTime().toEpochSecond(ZoneOffset.UTC),
+            60L
+        )
+        MinTimeUnit.SECOND ->
+            recordZonedDateTime(record, zoneId).toLocalDateTime().toEpochSecond(ZoneOffset.UTC)
+    }
+
+    fun bucketIndexForUpcomingDay(
+        epochDay: Long,
+        anchorRecord: TrackRecord,
+        unit: MinTimeUnit,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Long = when (unit) {
+        MinTimeUnit.YEAR -> LocalDate.ofEpochDay(epochDay).year.toLong()
+        MinTimeUnit.MONTH -> {
+            val d = LocalDate.ofEpochDay(epochDay)
+            d.year.toLong() * 12L + (d.monthValue - 1).toLong()
+        }
+        MinTimeUnit.DAY -> epochDay
+        MinTimeUnit.HOUR -> {
+            val anchorTime = recordZonedDateTime(anchorRecord, zoneId).toLocalTime()
+            Math.floorDiv(
+                LocalDate.ofEpochDay(epochDay)
+                    .atTime(anchorTime.hour, 0, 0)
+                    .toEpochSecond(ZoneOffset.UTC),
+                3600L
+            )
+        }
+        MinTimeUnit.MINUTE -> {
+            val anchorTime = recordZonedDateTime(anchorRecord, zoneId).toLocalTime()
+            Math.floorDiv(
+                LocalDate.ofEpochDay(epochDay)
+                    .atTime(anchorTime.hour, anchorTime.minute, 0)
+                    .toEpochSecond(ZoneOffset.UTC),
+                60L
+            )
+        }
+        MinTimeUnit.SECOND -> {
+            val anchorTime = recordZonedDateTime(anchorRecord, zoneId).toLocalTime()
+            LocalDate.ofEpochDay(epochDay)
+                .atTime(anchorTime.hour, anchorTime.minute, anchorTime.second)
+                .toEpochSecond(ZoneOffset.UTC)
+        }
+    }
+
+    fun elapsedUnitsSinceLastResponse(
+        records: List<TrackRecord>,
+        unit: MinTimeUnit,
+        nowMillis: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Long? {
+        if (records.isEmpty()) return null
+        val latest = records.maxWith(
+            compareBy<TrackRecord> { it.epochDay }.thenBy { it.timestampMillis }
+        )
+        val nowZdt = Instant.ofEpochMilli(nowMillis).atZone(zoneId)
+        val nowDate = nowZdt.toLocalDate()
+        val lastDate = LocalDate.ofEpochDay(latest.epochDay)
+
+        return when (unit) {
+            MinTimeUnit.YEAR -> (nowDate.year - lastDate.year).toLong().coerceAtLeast(0L)
+            MinTimeUnit.MONTH -> (
+                (nowDate.year.toLong() * 12L + nowDate.monthValue) -
+                    (lastDate.year.toLong() * 12L + lastDate.monthValue)
+                ).coerceAtLeast(0L)
+            MinTimeUnit.DAY -> ChronoUnit.DAYS.between(lastDate, nowDate).coerceAtLeast(0L)
+            MinTimeUnit.HOUR -> {
+                val lastMillis = effectiveTimestampMillis(latest, zoneId)
+                ((nowMillis - lastMillis) / 3_600_000L).coerceAtLeast(0L)
+            }
+            MinTimeUnit.MINUTE -> {
+                val lastMillis = effectiveTimestampMillis(latest, zoneId)
+                ((nowMillis - lastMillis) / 60_000L).coerceAtLeast(0L)
+            }
+            MinTimeUnit.SECOND -> {
+                val lastMillis = effectiveTimestampMillis(latest, zoneId)
+                ((nowMillis - lastMillis) / 1_000L).coerceAtLeast(0L)
+            }
+        }
+    }
 
     fun formatTopLabel(epochDay: Long, unit: MinTimeUnit): String {
         val date = LocalDate.ofEpochDay(epochDay)
@@ -527,38 +660,96 @@ object TimelineTimeFormatter {
 }
 
 object TimelineLayoutCalculator {
-    private const val MIN_GAP_UNITS = 0.68f
-    private const val LINEAR_CAP_UNITS = 2.4f
-    private const val MAX_GAP_UNITS = 3.6f
-    private const val SECONDS_PER_DAY = 86_400.0
+    private const val MIN_GAP_UNITS = 0.55f
+    private const val LINEAR_CAP_UNITS = 3.0f
+    private const val MAX_GAP_UNITS = 4.2f
 
-    fun computePositions(
+    fun bucketRecords(
         records: List<TrackRecord>,
-        upcomingEpochDays: List<Long>
-    ): TimelinePositions {
-        if (records.isEmpty()) {
-            return TimelinePositions(emptyList(), emptyList())
+        unit: MinTimeUnit,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): List<TimelineBarBucket> {
+        if (records.isEmpty()) return emptyList()
+
+        val sorted = records.sortedWith(
+            compareBy<TrackRecord> { TimelineTimeFormatter.bucketIndexForRecord(it, unit, zoneId) }
+                .thenBy { it.epochDay }
+                .thenBy { it.timestampMillis }
+        )
+
+        val buckets = mutableListOf<TimelineBarBucket>()
+        var currentIndex = Long.MIN_VALUE
+        val currentGroup = mutableListOf<TrackRecord>()
+
+        fun flush() {
+            if (currentGroup.isEmpty()) return
+            val representative = currentGroup.last()
+            buckets.add(
+                TimelineBarBucket(
+                    bucketIndex = currentIndex,
+                    records = currentGroup.toList(),
+                    representativeEpochDay = representative.epochDay,
+                    representativeTimestampMillis = representative.timestampMillis
+                )
+            )
+            currentGroup.clear()
         }
 
-        val historyDeltaSeconds = (1 until records.size).map { idx ->
-            elapsedSecondsBetween(records[idx - 1], records[idx])
+        for (rec in sorted) {
+            val idx = TimelineTimeFormatter.bucketIndexForRecord(rec, unit, zoneId)
+            if (currentGroup.isNotEmpty() && idx != currentIndex) {
+                flush()
+            }
+            currentIndex = idx
+            currentGroup.add(rec)
+        }
+        flush()
+        return buckets
+    }
+
+    fun computeBucketLayout(
+        records: List<TrackRecord>,
+        upcomingEpochDays: List<Long>,
+        unit: MinTimeUnit = MinTimeUnit.DAY,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): TimelineBucketLayout {
+        val buckets = bucketRecords(records, unit, zoneId)
+        if (buckets.isEmpty()) {
+            return TimelineBucketLayout(emptyList(), emptyList(), emptyList())
         }
 
-        val lastRecord = records.last()
-        val futureDeltaSeconds = upcomingEpochDays.mapIndexed { idx, upcomingDay ->
-            val prevDay = if (idx == 0) lastRecord.epochDay else upcomingEpochDays[idx - 1]
-            ((upcomingDay - prevDay).coerceAtLeast(1L)) * SECONDS_PER_DAY
+        // Quantize every interval strictly by the selected minimum unit so sub-unit
+        // differences (e.g. morning vs afternoon in DAY mode) never distort spacing.
+        val historyDeltas = (1 until buckets.size).map { idx ->
+            (buckets[idx].bucketIndex - buckets[idx - 1].bucketIndex)
+                .coerceAtLeast(1L)
+                .toDouble()
         }
 
-        val allPositive = (historyDeltaSeconds + futureDeltaSeconds).filter { it > 0.0 }.sorted()
-        val referenceSeconds = when {
-            allPositive.isEmpty() -> SECONDS_PER_DAY
+        val lastBucket = buckets.last()
+        val anchorRecord = lastBucket.records.last()
+        val futureBucketIndices = upcomingEpochDays.map { epochDay ->
+            TimelineTimeFormatter.bucketIndexForUpcomingDay(
+                epochDay = epochDay,
+                anchorRecord = anchorRecord,
+                unit = unit,
+                zoneId = zoneId
+            )
+        }
+        val futureDeltas = futureBucketIndices.mapIndexed { idx, futureBucket ->
+            val prevBucket = if (idx == 0) lastBucket.bucketIndex else futureBucketIndices[idx - 1]
+            (futureBucket - prevBucket).coerceAtLeast(1L).toDouble()
+        }
+
+        val allPositive = (historyDeltas + futureDeltas).filter { it > 0.0 }.sorted()
+        val referenceDelta = when {
+            allPositive.isEmpty() -> 1.0
             else -> allPositive[(allPositive.size - 1) / 2]
         }.coerceAtLeast(1.0)
 
-        fun toGapUnits(deltaSec: Double): Float {
-            if (deltaSec <= 0.0) return MIN_GAP_UNITS
-            val ratio = (deltaSec / referenceSeconds).toFloat()
+        fun toGapUnits(delta: Double): Float {
+            if (delta <= 0.0) return MIN_GAP_UNITS
+            val ratio = (delta / referenceDelta).toFloat()
             val compressed = if (ratio <= LINEAR_CAP_UNITS) {
                 ratio
             } else {
@@ -567,32 +758,38 @@ object TimelineLayoutCalculator {
             return compressed.coerceIn(MIN_GAP_UNITS, MAX_GAP_UNITS)
         }
 
-        val historyPositions = FloatArray(records.size)
-        val latestIdx = records.lastIndex
+        val historyPositions = FloatArray(buckets.size)
+        val latestIdx = buckets.lastIndex
         historyPositions[latestIdx] = 0f
         for (i in latestIdx - 1 downTo 0) {
-            historyPositions[i] = historyPositions[i + 1] - toGapUnits(historyDeltaSeconds[i])
+            historyPositions[i] = historyPositions[i + 1] - toGapUnits(historyDeltas[i])
         }
 
         val futurePositions = mutableListOf<Float>()
         var cursor = 0f
-        futureDeltaSeconds.forEach { deltaSec ->
-            cursor += toGapUnits(deltaSec)
+        futureDeltas.forEach { delta ->
+            cursor += toGapUnits(delta)
             futurePositions.add(cursor)
         }
 
-        return TimelinePositions(
+        return TimelineBucketLayout(
+            buckets = buckets,
             historyPositions = historyPositions.toList(),
             futurePositions = futurePositions
         )
     }
 
-    private fun elapsedSecondsBetween(earlier: TrackRecord, later: TrackRecord): Double {
-        if (earlier.timestampMillis > 0L && later.timestampMillis > earlier.timestampMillis) {
-            return (later.timestampMillis - earlier.timestampMillis) / 1000.0
-        }
-        val dayDiff = (later.epochDay - earlier.epochDay).coerceAtLeast(0L)
-        return dayDiff * SECONDS_PER_DAY
+    fun computePositions(
+        records: List<TrackRecord>,
+        upcomingEpochDays: List<Long>,
+        unit: MinTimeUnit = MinTimeUnit.DAY,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): TimelinePositions {
+        val layout = computeBucketLayout(records, upcomingEpochDays, unit, zoneId)
+        return TimelinePositions(
+            historyPositions = layout.historyPositions,
+            futurePositions = layout.futurePositions
+        )
     }
 }
 

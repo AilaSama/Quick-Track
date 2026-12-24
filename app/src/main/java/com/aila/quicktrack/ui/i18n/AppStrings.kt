@@ -48,6 +48,7 @@ data class AppStrings(
     val lastResponseNever: String,
     val lastResponseToday: String,
     val lastResponseDaysAgo: (Long) -> String,
+    val lastResponseElapsed: (MinTimeUnit, Long) -> String,
     val settingsThemeTitle: String,
     val settingsColorSchemeTitle: String,
     val dialogChooseColorSchemeTitle: String,
@@ -135,6 +136,16 @@ private val ChineseStrings = AppStrings(
     lastResponseNever = "（尚未响应）",
     lastResponseToday = "（上次响应是在今天）",
     lastResponseDaysAgo = { days -> "（上次响应是在${days}天前）" },
+    lastResponseElapsed = { unit, elapsed ->
+        when (unit) {
+            MinTimeUnit.YEAR -> if (elapsed <= 0L) "（上次响应是在今年）" else "（上次响应是在${elapsed}年前）"
+            MinTimeUnit.MONTH -> if (elapsed <= 0L) "（上次响应是在本月）" else "（上次响应是在${elapsed}个月前）"
+            MinTimeUnit.DAY -> if (elapsed <= 0L) "（上次响应是在今天）" else "（上次响应是在${elapsed}天前）"
+            MinTimeUnit.HOUR -> if (elapsed <= 0L) "（上次响应是在1小时内）" else "（上次响应是在${elapsed}小时前）"
+            MinTimeUnit.MINUTE -> if (elapsed <= 0L) "（上次响应是在1分钟内）" else "（上次响应是在${elapsed}分钟前）"
+            MinTimeUnit.SECOND -> if (elapsed <= 0L) "（上次响应是在刚刚）" else "（上次响应是在${elapsed}秒前）"
+        }
+    },
     settingsThemeTitle = "主题",
     settingsColorSchemeTitle = "配色",
     dialogChooseColorSchemeTitle = "选择配色",
@@ -266,6 +277,39 @@ private val EnglishStrings = AppStrings(
     lastResponseToday = "(Last responded today)",
     lastResponseDaysAgo = { days ->
         if (days == 1L) "(Last responded 1 day ago)" else "(Last responded $days days ago)"
+    },
+    lastResponseElapsed = { unit, elapsed ->
+        when (unit) {
+            MinTimeUnit.YEAR -> when {
+                elapsed <= 0L -> "(Last responded this year)"
+                elapsed == 1L -> "(Last responded 1 year ago)"
+                else -> "(Last responded $elapsed years ago)"
+            }
+            MinTimeUnit.MONTH -> when {
+                elapsed <= 0L -> "(Last responded this month)"
+                elapsed == 1L -> "(Last responded 1 month ago)"
+                else -> "(Last responded $elapsed months ago)"
+            }
+            MinTimeUnit.DAY -> when {
+                elapsed <= 0L -> "(Last responded today)"
+                elapsed == 1L -> "(Last responded 1 day ago)"
+                else -> "(Last responded $elapsed days ago)"
+            }
+            MinTimeUnit.HOUR -> when {
+                elapsed <= 0L -> "(Last responded <1 hr ago)"
+                elapsed == 1L -> "(Last responded 1 hr ago)"
+                else -> "(Last responded $elapsed hrs ago)"
+            }
+            MinTimeUnit.MINUTE -> when {
+                elapsed <= 0L -> "(Last responded <1 min ago)"
+                elapsed == 1L -> "(Last responded 1 min ago)"
+                else -> "(Last responded $elapsed mins ago)"
+            }
+            MinTimeUnit.SECOND -> when {
+                elapsed <= 0L -> "(Last responded just now)"
+                else -> "(Last responded ${elapsed}s ago)"
+            }
+        }
     },
     settingsThemeTitle = "Theme",
     settingsColorSchemeTitle = "Color palette",

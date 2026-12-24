@@ -16,6 +16,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,6 +34,7 @@ import com.aila.quicktrack.data.AppPreferencesStorage
 import com.aila.quicktrack.data.AppUpdateState
 import com.aila.quicktrack.data.GitHubReleaseUpdate
 import com.aila.quicktrack.data.GitHubUpdater
+import com.aila.quicktrack.data.MinTimeUnit
 import com.aila.quicktrack.data.TrackCsvCodec
 import com.aila.quicktrack.data.TrackCsvFileManager
 import com.aila.quicktrack.data.TrackStorage
@@ -50,6 +52,7 @@ import com.aila.quicktrack.ui.screens.SettingsScreen
 import com.aila.quicktrack.ui.theme.QuickTrackTheme
 import com.aila.quicktrack.ui.theme.TimelineDisplayConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -75,13 +78,14 @@ fun QuickTrackApp() {
     var undoneRecordsByTrack by remember { mutableStateOf<Map<String, List<TrackRecord>>>(emptyMap()) }
     var preferences by remember { mutableStateOf(prefsStorage.load()) }
     var today by remember { mutableStateOf(LocalDate.now()) }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var updateState by remember { mutableStateOf<AppUpdateState>(AppUpdateState.Idle) }
     var pendingUpdatePrompt by remember { mutableStateOf<GitHubReleaseUpdate?>(null) }
 
     val currentVersionName = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "1.0.0-stable" }
+        }.getOrNull().orEmpty().ifBlank { "1.1.0-stable" }
     }
 
     val strings = remember(preferences.language) { stringsFor(preferences.language) }
@@ -207,10 +211,28 @@ fun QuickTrackApp() {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 today = LocalDate.now()
+                nowMillis = System.currentTimeMillis()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(preferences.minTimeUnit) {
+        val tickIntervalMs = when (preferences.minTimeUnit) {
+            MinTimeUnit.SECOND -> 1_000L
+            MinTimeUnit.MINUTE -> 15_000L
+            MinTimeUnit.HOUR -> 60_000L
+            else -> null
+        }
+        nowMillis = System.currentTimeMillis()
+        if (tickIntervalMs != null) {
+            while (true) {
+                delay(tickIntervalMs)
+                nowMillis = System.currentTimeMillis()
+                today = LocalDate.now()
+            }
+        }
     }
 
     fun updateWorkspace(transform: (TrackWorkspaceData) -> TrackWorkspaceData) {
@@ -374,6 +396,7 @@ fun QuickTrackApp() {
                         tracks = workspace.tracks,
                         customLists = workspace.customLists,
                         today = today,
+                        nowMillis = nowMillis,
                         undoneRecordTrackIds = undoneRecordsByTrack
                             .filterValues { it.isNotEmpty() }
                             .keys,
@@ -400,10 +423,12 @@ fun QuickTrackApp() {
                         },
                         onRespondTrack = { trackId ->
                             val currentDay = LocalDate.now()
+                            val currentNow = System.currentTimeMillis()
                             today = currentDay
+                            nowMillis = currentNow
                             val newRecord = TrackRecord(
                                 epochDay = currentDay.toEpochDay(),
-                                timestampMillis = System.currentTimeMillis()
+                                timestampMillis = currentNow
                             )
                             undoneRecordsByTrack = undoneRecordsByTrack - trackId
                             updateTracks { list ->
